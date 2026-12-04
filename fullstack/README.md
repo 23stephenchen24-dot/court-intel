@@ -14,11 +14,14 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r api/requirements.txt
 .venv/bin/python api/ingest.py --season 2025-26
 .venv/bin/python api/ingest.py --season 2026-27
+.venv/bin/python api/schedule.py
 .venv/bin/python -m uvicorn main:app --app-dir api --host 127.0.0.1 --port 8001
 ```
 
 另一个终端进入 `web`，运行 `npm ci` 和 `npm run dev`，打开 http://localhost:3000。已有 PostgreSQL 时，设置其连接地址即可跳过 Docker。密码含 URL 特殊字符时，请在 `DATABASE_URL` 中对密码进行百分号编码。
 
-页面通过 Next.js 的同源转发调用 FastAPI。默认绑定本机，暂无公网部署配置。每日赛程、自动抓取、关注列表与回测属于后续阶段。
+页面通过 Next.js 的同源转发调用 FastAPI。默认绑定本机，暂无公网部署配置。自动抓取、关注列表与回测属于后续阶段。
 
 导入默认收录指定赛季全联盟有实际上场时间的球员。调试单个球员时可加 `--player-id 201939`。重复导入按球员 ID 和比赛 ID 更新。
+
+用 `python api/schedule.py --date YYYY-MM-DD` 同步指定日期的 NBA 官方赛程。命令成功后页面会显示该日比赛或已核实的空赛程，未同步日期会单独提示。赛程与历史概率回放目前各自独立。

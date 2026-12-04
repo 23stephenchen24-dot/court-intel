@@ -13,3 +13,19 @@ CREATE TABLE IF NOT EXISTS player_games (
 
 CREATE INDEX IF NOT EXISTS player_games_replay_idx
     ON player_games (player_id, game_date DESC, game_id DESC);
+
+CREATE TABLE IF NOT EXISTS schedule_syncs (
+    slate_date date PRIMARY KEY,
+    synced_at timestamptz NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS scheduled_games (
+    slate_date date NOT NULL REFERENCES schedule_syncs(slate_date),
+    game_id text NOT NULL,
+    tipoff_utc timestamptz NOT NULL,
+    away_team text NOT NULL,
+    home_team text NOT NULL,
+    status_code integer NOT NULL,
+    status_text text NOT NULL,
+    PRIMARY KEY (slate_date, game_id)
+);

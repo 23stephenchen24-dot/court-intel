@@ -44,3 +44,11 @@ button:disabled { opacity: .6; cursor: wait; }
 .player-picker input { display: block; width: 100%; max-width: 32rem; padding: .65rem .8rem; margin: .5rem 0 .75rem; background: #0d1521; color: inherit; border: 1px solid var(--border); border-radius: .4rem; font: inherit; }
 .player-picker ul { display: flex; flex-wrap: wrap; gap: .45rem; list-style: none; padding: 0; }
 .player-picker button[aria-pressed=true] { border-color: var(--accent); }
+#schedule label { margin-top: 0; }
+#schedule input { display: block; margin: .5rem 0 1rem; border: 1px solid var(--border); border-radius: .4rem; padding: .5rem; background: #0d1521; color: inherit; font: inherit; }
+.schedule-list { padding: 0; list-style: none; }
+.schedule-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .6rem 1.3rem; margin: .4rem 0; padding: .7rem; background: #0d1521; border-radius: .4rem; }
+.schedule-list li span { color: var(--muted); }
+
+#schedule .actions { align-items: center; flex-wrap: wrap; margin-bottom: .8rem; }
+#schedule .actions input { margin: 0; }

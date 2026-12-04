@@ -1,11 +1,13 @@
 import math
 from collections import defaultdict
+from datetime import date
 from typing import Annotated
 
 import pg8000.dbapi
 from fastapi import FastAPI, HTTPException, Path, Query
 
 from db import connect
+from schedule import today
 
 app = FastAPI(title="Court Intel API", version="0.1.0")
 MIN_SAMPLES = 5
@@ -24,6 +26,37 @@ def historical_distribution(history, minutes, pace):
         {"points": points, "probability": weight / total_weight}
         for points, weight in sorted(masses.items())
     ]
+
+
+@app.get("/api/schedule")
+def get_schedule(day: date | None = None):
+    slate_date = day if day is not None else today()
+    try:
+        with connect() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                """SELECT sync.synced_at, game.game_id, game.tipoff_utc,
+                          game.away_team, game.home_team, game.status_code, game.status_text
+                   FROM schedule_syncs AS sync
+                   LEFT JOIN scheduled_games AS game USING (slate_date)
+                   WHERE sync.slate_date = %s
+                   ORDER BY game.tipoff_utc, game.game_id""",
+                (slate_date,),
+            )
+            rows = cursor.fetchall()
+    except (pg8000.dbapi.Error, OSError):
+        raise HTTPException(503, "Schedule data is unavailable") from None
+
+    return {
+        "date": slate_date,
+        "synced_at": rows[0][0] if rows else None,
+        "games": [
+            {"id": game_id, "tipoff": tipoff, "away": away, "home": home,
+             "status_code": status, "status_text": status_text}
+            for _, game_id, tipoff, away, home, status, status_text in rows
+            if game_id is not None
+        ],
+    }
 
 
 @app.get("/api/players")

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Schedule from "./schedule";
 
 const defaultPlayerId = 201939;
 const percent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 1 });
@@ -59,11 +60,13 @@ export default function ProbabilityLab() {
     <header><strong>COURT <span>INTEL</span></strong><small>球员概率引擎</small></header>
     <div className="layout">
       <nav aria-label="概率实验室">
+        <a href="#schedule">NBA 赛程</a>
         <a href="#lab" aria-current="page">概率实验室</a>
         <a href="#scenario">情景模拟</a>
         <a href="#source">数据来源</a>
       </nav>
       <main id="lab">
+        <Schedule />
         <h1>概率实验室</h1>
         {error && <p role="alert" className="notice">{error}</p>}
         {!players && !error && <p role="status">正在加载球员名单…</p>}
