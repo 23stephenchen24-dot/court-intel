@@ -270,7 +270,7 @@
       <span class="brand-sub">NBA Probability Engine</span>
     </div>
     <nav class="nav-links">
-      <a href="#slate">今日比赛</a>
+      <a href="#slate">演示赛程</a>
       <a href="#engine">概率引擎</a>
       <a href="#board">预测榜</a>
       <a href="#model">模型表现</a>
@@ -279,13 +279,13 @@
   </div>
 </header>
 
-<!-- ============ 今日比赛 ============ -->
+<!-- ============ 演示赛程 ============ -->
 <section id="slate">
   <div class="wrap">
     <div class="sec-head">
       <span class="sec-label">01 / Slate</span>
-      <span class="sec-title">今日比赛</span>
-      <span class="sec-note">6 场 · 2026-12-04</span>
+      <span class="sec-title">演示赛程</span>
+      <span class="sec-note">示例对阵与盘口</span>
     </div>
     <div class="slate" id="slate-grid"></div>
     <hr class="rule">
@@ -379,7 +379,7 @@
   <div class="wrap">
     <div class="sec-head">
       <span class="sec-label">03 / Board</span>
-      <span class="sec-title">今日预测榜</span>
+      <span class="sec-title">历史数据概率榜</span>
       <div class="chips" id="board-chips">
         <button class="chip on" data-stat="pts">PTS</button>
         <button class="chip" data-stat="reb">REB</button>
@@ -392,7 +392,7 @@
         <thead>
           <tr>
             <th class="sortable" data-key="name">球员</th>
-            <th>对阵</th>
+            <th>样本最后一场对阵</th>
             <th class="num sortable" data-key="line">目标线</th>
             <th class="num sortable" data-key="prob">达标概率</th>
             <th class="num sortable" data-key="mean">预测均值</th>
@@ -470,8 +470,8 @@
 
 <footer>
   <div class="wrap" style="display:flex;justify-content:space-between;width:100%;flex-wrap:wrap;gap:10px;padding:0">
-    <span class="mono">COURT INTEL · v0.1 · 示例数据集</span>
-    <span>页面内所有球员与数值均为演示数据，不构成投注建议</span>
+    <span class="mono">COURT INTEL · v0.1</span>
+    <span>球员概率基于历史比赛样本，数据无法加载时使用演示数据。不构成投注建议</span>
   </div>
 </footer>
 
@@ -587,11 +587,10 @@ function renderSlate(){
   const el = document.getElementById("slate-grid");
   el.innerHTML = GAMES.map(g=>{
     const cls = g.status==="live"?"live":g.status==="final"?"final":"soon";
-    const txt = g.status==="live"?"LIVE":g.status==="final"?"FINAL":"TODAY";
     return `<div class="game">
       <div class="game-top">
         <span class="game-time">${g.time} ET</span>
-        <span class="pill ${cls}">${txt}</span>
+        <span class="pill ${cls}">示例</span>
       </div>
       <div class="matchup">
         <span class="team away"><span><span class="abbr">${g.away}</span><span class="record"> ${g.ar}</span></span></span>
@@ -613,7 +612,7 @@ function renderConsole(){
     p.name.split(" ").map(w=>w[0]).slice(0,2).join("");
   document.getElementById("pname").textContent = p.name;
   document.getElementById("pmeta").textContent =
-    `${p.team} · ${p.pos} · vs ${p.opp} · ${p.home?"主场":"客场"}`;
+    `${p.team} · ${p.pos} · 样本最后一场 ${p.home?"vs":"@"} ${p.opp} · ${p.home?"主场":"客场"}`;
 
   const sel = document.getElementById("player-select");
   if(sel.options.length===0){
