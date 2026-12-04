@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Schedule from "./schedule";
+import Accuracy from "./accuracy";
 
 const defaultPlayerId = 201939;
 const percent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 1 });
@@ -65,6 +66,7 @@ export default function ProbabilityLab() {
         <a href="#lab" aria-current="page">概率实验室</a>
         <a href="#scenario">情景模拟</a>
         <a href="#source">数据来源</a>
+        <a href="#accuracy">模型表现</a>
       </nav>
       <main id="lab">
         <Schedule selectedGame={selectedGame} onSelectGame={setSelectedGame} />
@@ -94,6 +96,7 @@ export default function ProbabilityLab() {
         </section>}
         {selected && <PlayerReplay key={(selectedGame?.id ?? "replay") + ":" + selected.id}
           player={selected} selectedGame={selectedGame} />}
+        <Accuracy />
       </main>
     </div>
   </div>;
@@ -216,7 +219,7 @@ function PlayerReplay({ player, selectedGame }) {
               : <p>预计出场 · 核对时间 <time dateTime={replay.availability.verified_at}>
                   {new Date(replay.availability.verified_at).toLocaleString("zh-CN", { timeZone: "America/Chicago" })} CT
                 </time> · <a href={replay.availability.source_url}>查看 NBA 来源</a></p>}
-            <p>上场时间和节奏是模拟假设。当前结果尚未经过多场回测与概率校准。</p>
+            <p>上场时间和节奏是模拟假设。历史回测见「模型表现」。当前概率尚未校准。</p>
           </section>
         </>}
   </>;

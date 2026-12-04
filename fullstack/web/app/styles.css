@@ -52,3 +52,12 @@ button:disabled { opacity: .6; cursor: wait; }
 
 #schedule .actions { align-items: center; flex-wrap: wrap; margin-bottom: .8rem; }
 #schedule .actions input { margin: 0; }
+.table-wrap { overflow-x: auto; }
+#accuracy table { width: 100%; border-collapse: collapse; margin: 0 0 1rem; font-variant-numeric: tabular-nums; }
+#accuracy th, #accuracy td { text-align: start; padding: .55rem; border-bottom: 1px solid var(--border); }
+#accuracy details { margin: 1rem 0; }
+#accuracy summary { cursor: pointer; }
+.chart-key { display: flex; flex-wrap: wrap; gap: 1rem; }
+.chart-key span:first-child { color: #65dfa4; }
+.chart-key span:last-child { color: #92b6f3; }
+.calibration-chart { max-height: 330px; }

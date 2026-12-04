@@ -39,3 +39,13 @@ CREATE TABLE IF NOT EXISTS game_player_status (
     verified_at timestamptz NOT NULL,
     PRIMARY KEY (game_id, player_id)
 );
+
+CREATE TABLE IF NOT EXISTS points_backtests (
+    model_version text NOT NULL,
+    start_date date NOT NULL,
+    through_date date NOT NULL,
+    generated_at timestamptz NOT NULL,
+    report jsonb NOT NULL,
+    PRIMARY KEY (model_version, start_date, through_date),
+    CHECK (start_date <= through_date)
+);

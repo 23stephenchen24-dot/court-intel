@@ -1,5 +1,4 @@
-import math
-from collections import defaultdict
+import json
 from datetime import date
 from typing import Annotated
 
@@ -7,26 +6,31 @@ import pg8000.dbapi
 from fastapi import FastAPI, HTTPException, Path, Query
 
 from db import connect
+from model import MAX_SAMPLES, MIN_SAMPLES, MODEL_VERSION, historical_distribution
 from schedule import today
 
 app = FastAPI(title="Court Intel API", version="0.1.0")
-MIN_SAMPLES = 5
-MODEL_VERSION = "recency-weighted-replay-v1"
 PLAYER_ID = Annotated[int, Path(gt=0, le=2_147_483_647)]
 
 
-def historical_distribution(history, minutes, pace):
-    masses = defaultdict(float)
-    for index, row in enumerate(history):
-        points = row[0]
-        weight = 0.88 ** index
-        outcome = math.floor(points * minutes * (pace / 100) + 0.5)
-        masses[outcome] += weight
-    total_weight = math.fsum(masses.values())
-    return [
-        {"points": points, "probability": weight / total_weight}
-        for points, weight in sorted(masses.items())
-    ]
+@app.get("/api/backtests/points")
+def get_points_backtest():
+    try:
+        with connect() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                """SELECT report::text, generated_at FROM points_backtests
+                   WHERE model_version = %s
+                   ORDER BY through_date DESC, generated_at DESC LIMIT 1""",
+                (MODEL_VERSION,),
+            )
+            row = cursor.fetchone()
+    except (pg8000.dbapi.Error, OSError):
+        raise HTTPException(503, "Backtest data is unavailable") from None
+
+    if row is None:
+        raise HTTPException(404, "No completed points backtest")
+    return {**json.loads(row[0]), "generated_at": row[1]}
 
 
 @app.get("/api/schedule")
@@ -104,8 +108,8 @@ def get_replay(
             cursor.execute(
                 """SELECT points, minutes, ingested_at FROM player_games
                    WHERE player_id = %s AND game_date < %s
-                   ORDER BY game_date DESC, game_id DESC LIMIT 40""",
-                (player_id, target[1]),
+                   ORDER BY game_date DESC, game_id DESC LIMIT %s""",
+                (player_id, target[1], MAX_SAMPLES),
             )
             history = cursor.fetchall()
     except (pg8000.dbapi.Error, OSError):
@@ -130,7 +134,7 @@ def predict(history, minutes, pace):
 
     baseline_minutes = round(sum(row[1] for row in history[:10]) / len(history[:10]), 1)
     scenario_minutes = baseline_minutes if minutes is None else minutes
-    distribution = historical_distribution(history, scenario_minutes / baseline_minutes, pace)
+    distribution = historical_distribution([row[0] for row in history], scenario_minutes / baseline_minutes, pace)
     return {
         "source": "NBA Stats PlayerGameLogs",
         "samples": len(history),
@@ -177,8 +181,8 @@ def get_forecast(
             cursor.execute(
                 """SELECT points, minutes, ingested_at, player_name FROM player_games
                    WHERE player_id = %s AND game_date < %s
-                   ORDER BY game_date DESC, game_id DESC LIMIT 40""",
-                (player_id, slate_date),
+                   ORDER BY game_date DESC, game_id DESC LIMIT %s""",
+                (player_id, slate_date, MAX_SAMPLES),
             )
             history = cursor.fetchall()
     except (pg8000.dbapi.Error, OSError):
