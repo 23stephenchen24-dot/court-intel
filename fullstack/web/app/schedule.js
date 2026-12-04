@@ -9,7 +9,7 @@ const tipoffTime = new Intl.DateTimeFormat("en-US", {
   hourCycle: "h23",
 });
 
-export default function Schedule() {
+export default function Schedule({ selectedGame, onSelectGame }) {
   const [day, setDay] = useState("");
   const [slate, setSlate] = useState(null);
   const [error, setError] = useState(false);
@@ -33,6 +33,7 @@ export default function Schedule() {
     event.preventDefault();
     const requested = new FormData(event.currentTarget).get("day");
     if (!requested || requested === (day || slate?.date)) return;
+    onSelectGame(null);
     setSlate(null);
     setError(false);
     setDay(requested);
@@ -60,6 +61,9 @@ export default function Schedule() {
                 <strong>{game.away} @ {game.home}</strong>
                 <time dateTime={game.tipoff}>{tipoffTime.format(new Date(game.tipoff))} CT</time>
                 <span>{game.status_code === 1 && /\d.* ET$/.test(game.status_text) ? "未开赛" : game.status_text}</span>
+                {game.status_code === 1 && Date.parse(game.tipoff) > Date.now() &&
+                  <button type="button" aria-pressed={selectedGame?.id === game.id}
+                    onClick={() => onSelectGame(game)}>查看赛前概率</button>}
               </li>)}
             </ul>}
       <a href={"https://www.nba.com/games?date=" + slate.date}>查看 NBA 官方赛程</a>

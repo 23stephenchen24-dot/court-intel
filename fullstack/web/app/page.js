@@ -34,6 +34,7 @@ function searchable(value) {
 
 export default function ProbabilityLab() {
   const [players, setPlayers] = useState(null);
+  const [selectedGame, setSelectedGame] = useState(null);
   const [playerId, setPlayerId] = useState(null);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
@@ -66,8 +67,12 @@ export default function ProbabilityLab() {
         <a href="#source">数据来源</a>
       </nav>
       <main id="lab">
-        <Schedule />
+        <Schedule selectedGame={selectedGame} onSelectGame={setSelectedGame} />
         <h1>概率实验室</h1>
+        {selectedGame && <p>
+          赛前场次：{selectedGame.away} @ {selectedGame.home}{" "}
+          <button type="button" onClick={() => setSelectedGame(null)}>返回历史回放</button>
+        </p>}
         {error && <p role="alert" className="notice">{error}</p>}
         {!players && !error && <p role="status">正在加载球员名单…</p>}
         {players?.length === 0 && <p role="status">暂无已导入的球员数据。</p>}
@@ -87,19 +92,23 @@ export default function ProbabilityLab() {
             </ul>}
           {query.trim() && matches.length > 12 && <p>显示前 12 名，请缩小搜索范围。</p>}
         </section>}
-        {selected && <PlayerReplay key={selected.id} player={selected} />}
+        {selected && <PlayerReplay key={(selectedGame?.id ?? "replay") + ":" + selected.id}
+          player={selected} selectedGame={selectedGame} />}
       </main>
     </div>
   </div>;
 }
 
-function PlayerReplay({ player }) {
-  const endpoint = "/api/replays/" + player.id;
+function PlayerReplay({ player, selectedGame }) {
+  const endpoint = selectedGame
+    ? "/api/games/" + selectedGame.id + "/forecasts/" + player.id
+    : "/api/replays/" + player.id;
   const [baseline, setBaseline] = useState(null);
   const [replay, setReplay] = useState(null);
   const [line, setLine] = useState(25.5);
   const [minutes, setMinutes] = useState(34);
   const [pace, setPace] = useState(100);
+  const [closed, setClosed] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -111,11 +120,29 @@ function PlayerReplay({ player }) {
       setMinutes(data.baseline_minutes);
     }).catch(reason => {
       if (reason.name !== "AbortError") {
-        setError(reason.status === 422 ? "该球员的赛前样本不足，暂无概率估计。" : "比赛记录暂不可用，请稍后重试。");
+        const messages = {
+          availability_unverified: "尚未核实这名球员在本场比赛的出场状态，暂无赛前概率。",
+          questionable: "这名球员本场出场存疑，暂无赛前概率。",
+          out: "这名球员已被列为缺阵，暂无赛前概率。",
+          pregame_closed: "这场比赛的赛前预测已关闭。",
+        };
+        setError(messages[reason.detail] ?? (reason.status === 422
+          ? "该球员的赛前样本不足，暂无概率估计。"
+          : "比赛记录暂不可用，请稍后重试。"));
       }
     });
     return () => controller.abort();
   }, [endpoint]);
+
+  useEffect(() => {
+    if (!selectedGame) return;
+    const closeAtTipoff = () => {
+      if (Date.now() >= Date.parse(selectedGame.tipoff)) setClosed(true);
+    };
+    closeAtTipoff();
+    const timer = setInterval(closeAtTipoff, 1000);
+    return () => clearInterval(timer);
+  }, [selectedGame]);
 
   async function applyScenario(event) {
     event.preventDefault();
@@ -138,6 +165,8 @@ function PlayerReplay({ player }) {
     setError("");
   }
 
+  if (closed) return <p role="status">这场比赛的赛前预测已关闭。</p>;
+
   const chance = predicate => percent.format(replay.distribution.reduce(
     (total, bin) => predicate(bin.points) ? total + bin.probability : total, 0
   ));
@@ -148,7 +177,7 @@ function PlayerReplay({ player }) {
         {!replay && !error && <p role="status">正在加载 NBA 比赛记录…</p>}
         {replay && <>
           <section className="panel">
-            <p className="eyebrow">历史回放 · PTS</p>
+            <p className="eyebrow">{replay.mode === "pregame" ? "赛前预测 · 假设球员出场 · PTS" : "历史回放 · PTS"}</p>
             <h2>{replay.player.name}</h2>
             <p>{replay.game.date} · {replay.game.matchup}</p>
             <label htmlFor="line">得分目标线 <strong>{line}</strong></label>
@@ -181,7 +210,12 @@ function PlayerReplay({ player }) {
           <section className="panel" id="source">
             <h2>数据与验证</h2>
             <p>{replay.source} · 模型 {replay.model}</p>
-            <p>分布只用这场比赛之前的记录。该场实际得分为 {replay.game.actual_points} 分，供回放对照。</p>
+            <p>分布只使用比赛日期之前的记录。</p>
+            {replay.mode === "historical_replay"
+              ? <p>该场实际得分为 {replay.game.actual_points} 分，供回放对照。</p>
+              : <p>预计出场 · 核对时间 <time dateTime={replay.availability.verified_at}>
+                  {new Date(replay.availability.verified_at).toLocaleString("zh-CN", { timeZone: "America/Chicago" })} CT
+                </time> · <a href={replay.availability.source_url}>查看 NBA 来源</a></p>}
             <p>上场时间和节奏是模拟假设。当前结果尚未经过多场回测与概率校准。</p>
           </section>
         </>}
@@ -193,6 +227,7 @@ async function loadReplay(url, signal) {
   if (!response.ok) {
     const error = new Error("NBA data unavailable");
     error.status = response.status;
+    error.detail = (await response.json().catch(() => ({}))).detail;
     throw error;
   }
   return response.json();

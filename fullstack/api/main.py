@@ -17,7 +17,8 @@ PLAYER_ID = Annotated[int, Path(gt=0, le=2_147_483_647)]
 
 def historical_distribution(history, minutes, pace):
     masses = defaultdict(float)
-    for index, (points, _, _) in enumerate(history):
+    for index, row in enumerate(history):
+        points = row[0]
         weight = 0.88 ** index
         outcome = math.floor(points * minutes * (pace / 100) + 0.5)
         masses[outcome] += weight
@@ -110,12 +111,7 @@ def get_replay(
     except (pg8000.dbapi.Error, OSError):
         raise HTTPException(503, "Historical game data is unavailable") from None
 
-    if len(history) < MIN_SAMPLES:
-        raise HTTPException(422, "Insufficient prior games for a probability estimate")
-
-    baseline_minutes = round(sum(row[1] for row in history[:10]) / len(history[:10]), 1)
-    scenario_minutes = baseline_minutes if minutes is None else minutes
-    distribution = historical_distribution(history, scenario_minutes / baseline_minutes, pace)
+    model = predict(history, minutes, pace)
     return {
         "mode": "historical_replay",
         "model": MODEL_VERSION,
@@ -124,10 +120,76 @@ def get_replay(
             "id": target[0], "date": target[1], "matchup": target[4],
             "actual_points": target[5],
         },
+        **model,
+    }
+
+
+def predict(history, minutes, pace):
+    if len(history) < MIN_SAMPLES:
+        raise HTTPException(422, "Insufficient prior games for a probability estimate")
+
+    baseline_minutes = round(sum(row[1] for row in history[:10]) / len(history[:10]), 1)
+    scenario_minutes = baseline_minutes if minutes is None else minutes
+    distribution = historical_distribution(history, scenario_minutes / baseline_minutes, pace)
+    return {
         "source": "NBA Stats PlayerGameLogs",
         "samples": len(history),
         "data_updated_at": max(row[2] for row in history),
         "baseline_minutes": baseline_minutes,
         "scenario": {"minutes": scenario_minutes, "pace": pace},
         "distribution": distribution,
+    }
+
+
+@app.get("/api/games/{game_id}/forecasts/{player_id}")
+def get_forecast(
+    game_id: Annotated[str, Path(pattern=r"^[0-9]{10}$")],
+    player_id: PLAYER_ID,
+    minutes: Annotated[float | None, Query(ge=10, le=48)] = None,
+    pace: Annotated[float, Query(ge=85, le=115)] = 100,
+):
+    try:
+        with connect() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                """SELECT game.slate_date, game.tipoff_utc, game.away_team, game.home_team,
+                          game.status_code = 1 AND now() < game.tipoff_utc,
+                          participation.team, participation.status, participation.source_url,
+                          participation.verified_at
+                   FROM scheduled_games AS game
+                   LEFT JOIN game_player_status AS participation
+                       ON participation.game_id = game.game_id AND participation.player_id = %s
+                       AND participation.team IN (game.away_team, game.home_team)
+                       AND participation.verified_at < game.tipoff_utc
+                   WHERE game.game_id = %s
+                   ORDER BY game.slate_date DESC LIMIT 1""",
+                (player_id, game_id),
+            )
+            game = cursor.fetchone()
+            if game is None:
+                raise HTTPException(404, "Game schedule has not been synced")
+            slate_date, tipoff, away, home, pregame, team, status, source, verified_at = game
+            if not pregame:
+                raise HTTPException(409, "pregame_closed")
+            if status != "expected":
+                raise HTTPException(409, status or "availability_unverified")
+
+            cursor.execute(
+                """SELECT points, minutes, ingested_at, player_name FROM player_games
+                   WHERE player_id = %s AND game_date < %s
+                   ORDER BY game_date DESC, game_id DESC LIMIT 40""",
+                (player_id, slate_date),
+            )
+            history = cursor.fetchall()
+    except (pg8000.dbapi.Error, OSError):
+        raise HTTPException(503, "Forecast data is unavailable") from None
+
+    model = predict(history, minutes, pace)
+    return {
+        "mode": "pregame",
+        "model": MODEL_VERSION,
+        "player": {"id": player_id, "name": history[0][3], "team": team},
+        "game": {"id": game_id, "date": slate_date, "tipoff": tipoff, "matchup": f"{away} @ {home}"},
+        "availability": {"status": status, "source_url": source, "verified_at": verified_at},
+        **model,
     }

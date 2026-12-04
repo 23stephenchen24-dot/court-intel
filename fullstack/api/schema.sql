@@ -29,3 +29,13 @@ CREATE TABLE IF NOT EXISTS scheduled_games (
     status_text text NOT NULL,
     PRIMARY KEY (slate_date, game_id)
 );
+
+CREATE TABLE IF NOT EXISTS game_player_status (
+    game_id text NOT NULL,
+    player_id bigint NOT NULL,
+    team text NOT NULL,
+    status text NOT NULL CHECK (status IN ('expected', 'questionable', 'out')),
+    source_url text NOT NULL,
+    verified_at timestamptz NOT NULL,
+    PRIMARY KEY (game_id, player_id)
+);

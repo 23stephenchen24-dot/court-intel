@@ -24,4 +24,6 @@ python3 -m venv .venv
 
 导入默认收录指定赛季全联盟有实际上场时间的球员。调试单个球员时可加 `--player-id 201939`。重复导入按球员 ID 和比赛 ID 更新。
 
-用 `python api/schedule.py --date YYYY-MM-DD` 同步指定日期的 NBA 官方赛程。命令成功后页面会显示该日比赛或已核实的空赛程，未同步日期会单独提示。赛程与历史概率回放目前各自独立。
+用 `python api/schedule.py --date YYYY-MM-DD` 同步指定日期的 NBA 官方赛程。命令成功后页面会显示该日比赛或已核实的空赛程，未同步日期会单独提示。在赛程卡片选择「查看赛前概率」后，可查看已核对预计出场状态的球员。缺阵、存疑、未核对或已经开赛的比赛不展示赛前概率。
+
+赛前预计出场状态目前通过 `python api/verify_player.py --game-id GAME_ID --player-id PLAYER_ID --team SAS --status expected --source NBA_URL` 手动记录。使用对应比赛的 NBA 官方来源，预测以实际出场为前提。
