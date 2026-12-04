@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Court Intel · NBA Probability Engine</title>
+<style>
+  :root{
+    --bg:#0a0e17;
+    --panel:#0f1621;
+    --panel-2:#121b28;
+    --line:#1b2534;
+    --line-soft:#151d29;
+    --txt:#e8eef7;
+    --muted:#8296ad;
+    --dim:#5b6c82;
+    --green:#4ade80;
+    --green-dim:rgba(74,222,128,.14);
+    --red:#f87171;
+    --blue:#4ea8f5;
+    --amber:#fbbf24;
+    --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg);
+    color:var(--txt);
+    font-family:"Inter",-apple-system,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+    font-size:14px;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1280px;margin:0 auto;padding:0 28px}
+
+  /* ---------- top nav ---------- */
+  header{
+    position:sticky;top:0;z-index:50;
+    background:rgba(10,14,23,.88);
+    backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line);
+  }
+  .nav{display:flex;align-items:center;height:56px;gap:20px}
+  .brand{display:flex;align-items:center;gap:10px}
+  .logo{
+    width:26px;height:26px;border-radius:6px;
+    background:linear-gradient(145deg,#4ade80,#16a34a);
+    display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-weight:700;font-size:13px;color:#06121a;
+    letter-spacing:-.5px;
+  }
+  .brand-name{font-weight:650;letter-spacing:.02em;font-size:14.5px}
+  .brand-sub{
+    font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--dim);border-left:1px solid var(--line);padding-left:14px;margin-left:4px;
+  }
+  .nav-links{display:flex;gap:4px;margin-left:auto}
+  .nav-links a{
+    color:var(--muted);text-decoration:none;font-size:12.5px;
+    padding:7px 12px;border-radius:6px;letter-spacing:.04em;
+    transition:.15s;
+  }
+  .nav-links a:hover{color:var(--txt);background:#141c28}
+  .sync{
+    display:flex;align-items:center;gap:7px;
+    font-family:var(--mono);font-size:10.5px;color:var(--dim);
+    letter-spacing:.06em;margin-left:8px;
+  }
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--green);
+    box-shadow:0 0 0 3px rgba(74,222,128,.15)}
+
+  /* ---------- section frame ---------- */
+  section{padding:34px 0 10px}
+  .sec-head{display:flex;align-items:baseline;gap:12px;margin-bottom:16px}
+  .sec-label{
+    font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--dim);font-weight:600;
+  }
+  .sec-title{font-size:15px;font-weight:600;letter-spacing:.01em}
+  .sec-note{margin-left:auto;font-size:11.5px;color:var(--dim);font-family:var(--mono)}
+  hr.rule{border:none;border-top:1px solid var(--line-soft);margin:26px 0 0}
+
+  /* ---------- slate ---------- */
+  .slate{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .game{
+    background:var(--panel);border:1px solid var(--line);border-radius:9px;
+    padding:12px 14px;display:flex;flex-direction:column;gap:8px;
+  }
+  .game-top{display:flex;justify-content:space-between;align-items:center}
+  .game-time{font-family:var(--mono);font-size:10.5px;color:var(--dim);letter-spacing:.05em}
+  .pill{
+    font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;
+    padding:2px 7px;border-radius:4px;font-family:var(--mono);
+  }
+  .pill.live{background:rgba(248,113,113,.12);color:#f87171;border:1px solid rgba(248,113,113,.25)}
+  .pill.soon{background:rgba(78,168,245,.1);color:var(--blue);border:1px solid rgba(78,168,245,.22)}
+  .pill.final{background:#151d29;color:var(--dim);border:1px solid var(--line)}
+  .matchup{display:flex;align-items:center;gap:10px;font-size:13.5px}
+  .team{display:flex;align-items:center;gap:7px;flex:1}
+  .team.away{justify-content:flex-end;text-align:right}
+  .abbr{font-weight:650;font-family:var(--mono);letter-spacing:.02em}
+  .record{font-size:10.5px;color:var(--dim);font-family:var(--mono)}
+  .at{color:var(--dim);font-size:10.5px;font-family:var(--mono)}
+  .game-line{display:flex;gap:14px;font-family:var(--mono);font-size:10.5px;color:var(--muted);border-top:1px solid var(--line-soft);padding-top:7px}
+  .game-line span b{color:var(--txt);font-weight:500}
+
+  /* ---------- engine ---------- */
+  .engine{display:grid;grid-template-columns:1.05fr 1fr;gap:14px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:11px}
+  .p-head{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:13px 18px;border-bottom:1px solid var(--line-soft);
+  }
+  .p-title{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .p-body{padding:18px}
+
+  .player-row{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+  .avatar{
+    width:38px;height:38px;border-radius:8px;background:#18222f;
+    border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:13px;font-weight:600;color:var(--muted);
+  }
+  .p-name{font-size:16px;font-weight:600;letter-spacing:.01em}
+  .p-meta{font-size:11px;color:var(--dim);font-family:var(--mono);letter-spacing:.04em;margin-top:2px}
+  .select{
+    margin-left:auto;background:#121b28;color:var(--txt);
+    border:1px solid var(--line);border-radius:6px;padding:7px 10px;
+    font-size:12px;font-family:inherit;cursor:pointer;
+  }
+  .select:focus{outline:none;border-color:#2a3a4f}
+
+  .stats-tabs{display:flex;gap:4px;margin-bottom:18px;background:#0c131d;padding:4px;border-radius:8px;border:1px solid var(--line-soft)}
+  .tab{
+    flex:1;text-align:center;padding:7px 0;border-radius:5px;cursor:pointer;
+    font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--muted);
+    transition:.15s;
+  }
+  .tab:hover{color:var(--txt)}
+  .tab.on{background:#1b2634;color:var(--txt);box-shadow:inset 0 0 0 1px #263546}
+
+  .big-row{display:flex;align-items:flex-end;gap:16px;margin-bottom:4px}
+  .big{
+    font-family:var(--mono);font-size:62px;line-height:.95;font-weight:600;
+    font-variant-numeric:tabular-nums;letter-spacing:-.03em;color:var(--green);
+  }
+  .big-unit{font-size:15px;color:var(--muted);font-family:var(--mono);padding-bottom:7px}
+  .big-label{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);padding-bottom:10px;margin-left:auto}
+
+  .split{display:flex;height:5px;border-radius:3px;overflow:hidden;margin:16px 0 9px}
+  .split-over{background:var(--green)}
+  .split-under{background:#2a3441}
+  .split-legend{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;color:var(--dim)}
+  .split-legend b{color:var(--txt);font-weight:500}
+
+  .slider-block{margin-top:22px}
+  .slider-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px}
+  .slider-label{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+  .slider-val{font-family:var(--mono);font-size:19px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  input[type=range]{
+    -webkit-appearance:none;width:100%;height:3px;border-radius:2px;
+    background:#233043;outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:15px;height:15px;border-radius:50%;
+    background:#e8eef7;border:3px solid #0a0e17;box-shadow:0 0 0 1px #3a4c63;
+    cursor:grab;
+  }
+  input[type=range]::-webkit-slider-thumb:active{cursor:grabbing;background:var(--green)}
+
+  .metas{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line-soft);border:1px solid var(--line-soft);border-radius:8px;overflow:hidden;margin-top:22px}
+  .meta{background:var(--panel);padding:11px 12px}
+  .meta-k{font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--dim);margin-bottom:5px}
+  .meta-v{font-family:var(--mono);font-size:14px;font-variant-numeric:tabular-nums}
+
+  .chart-box{padding:18px 18px 12px}
+  .chart-svg{width:100%;height:auto;display:block}
+  .axis{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--dim);padding:8px 2px 0}
+  .factors{margin-top:14px;border-top:1px solid var(--line-soft);padding-top:14px}
+  .factor{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:12px}
+  .factor-name{color:var(--muted)}
+  .factor-bar{flex:1;height:3px;background:#1a2330;border-radius:2px;overflow:hidden}
+  .factor-bar i{display:block;height:100%;border-radius:2px}
+  .factor-val{font-family:var(--mono);font-size:11px;width:48px;text-align:right;color:var(--muted)}
+
+  /* ---------- board table ---------- */
+  .chips{display:flex;gap:6px;margin-left:auto}
+  .chip{
+    font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;
+    padding:4px 10px;border-radius:5px;border:1px solid var(--line);
+    color:var(--muted);cursor:pointer;background:transparent;transition:.15s;
+  }
+  .chip:hover{color:var(--txt);border-color:#2a3a4f}
+  .chip.on{background:#1b2634;color:var(--txt);border-color:#2a3a4f}
+
+  table{width:100%;border-collapse:collapse}
+  thead th{
+    text-align:left;font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;
+    color:var(--dim);font-weight:600;padding:10px 12px;
+    border-bottom:1px solid var(--line);white-space:nowrap;
+  }
+  thead th.num{text-align:right}
+  thead th.sortable{cursor:pointer;user-select:none}
+  thead th.sortable:hover{color:var(--muted)}
+  tbody td{
+    padding:11px 12px;border-bottom:1px solid var(--line-soft);font-size:12.5px;
+    white-space:nowrap;
+  }
+  tbody td.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  tbody tr{cursor:pointer;transition:background .12s}
+  tbody tr:hover{background:#131c28}
+  .pl-name{font-weight:550}
+  .pl-team{color:var(--dim);font-family:var(--mono);font-size:11px;margin-left:7px}
+  .maaach{color:var(--muted);font-family:var(--mono);font-size:11.5px}
+  .prob-cell{color:var(--green);font-weight:600}
+  .bar-mini{display:inline-block;width:44px;height:3px;background:#1a2330;border-radius:2px;vertical-align:middle;margin-right:8px;overflow:hidden}
+  .bar-mini i{display:block;height:100%;background:var(--green)}
+  .conf{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;padding:2px 6px;border-radius:3px;font-family:var(--mono)}
+  .conf.high{background:var(--green-dim);color:var(--green)}
+  .conf.med{background:rgba(251,191,36,.1);color:var(--amber)}
+  .conf.low{background:#182130;color:var(--dim)}
+
+  /* ---------- model ---------- */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:14px 16px}
+  .kpi-k{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-bottom:8px}
+  .kpi-v{font-family:var(--mono);font-size:26px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .kpi-s{font-size:10.5px;color:var(--dim);margin-top:5px;font-family:var(--mono)}
+  .cal-grid{display:grid;grid-template-columns:1.15fr 1fr;gap:14px}
+  .legend{display:flex;gap:18px;font-size:10.5px;color:var(--dim);font-family:var(--mono);margin-top:12px}
+  .legend i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:6px}
+  .notes{font-size:12px;color:var(--muted);line-height:1.75}
+  .notes p{margin-bottom:9px}
+  .notes b{color:var(--txt);font-weight:550}
+
+  footer{
+    margin-top:34px;border-top:1px solid var(--line);
+    padding:18px 0 40px;display:flex;justify-content:space-between;
+    font-size:11px;color:var(--dim);flex-wrap:wrap;gap:10px;
+  }
+  footer .mono{font-family:var(--mono);letter-spacing:.04em}
+
+  @media (max-width:1080px){
+    .slate{grid-template-columns:repeat(2,1fr)}
+    .engine{grid-template-columns:1fr}
+    .cal-grid{grid-template-columns:1fr}
+  }
+  @media (max-width:720px){
+    .wrap{padding:0 16px}
+    .brand-sub{display:none}
+    .nav-links a{padding:6px 8px;font-size:11.5px}
+    .sync{display:none}
+    .slate{grid-template-columns:1fr}
+    .big{font-size:48px}
+    .metas{grid-template-columns:repeat(2,1fr)}
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .chips{overflow-x:auto}
+    .table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+    table{min-width:680px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <div class="brand">
+      <div class="logo">CI</div>
+      <span class="brand-name">COURT INTEL</span>
+      <span class="brand-sub">NBA Probability Engine</span>
+    </div>
+    <nav class="nav-links">
+      <a href="#slate">今日比赛</a>
+      <a href="#engine">概率引擎</a>
+      <a href="#board">预测榜</a>
+      <a href="#model">模型表现</a>
+    </nav>
+    <div class="sync"><span class="dot"></span>SYNC 09:00 ET</div>
+  </div>
+</header>
+
+<!-- ============ 今日比赛 ============ -->
+<section id="slate">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-label">01 / Slate</span>
+      <span class="sec-title">今日比赛</span>
+      <span class="sec-note">6 场 · 2026-12-04</span>
+    </div>
+    <div class="slate" id="slate-grid"></div>
+    <hr class="rule">
+  </div>
+</section>
+
+<!-- ============ 概率引擎 ============ -->
+<section id="engine">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-label">02 / Engine</span>
+      <span class="sec-title">球员概率引擎</span>
+      <span class="sec-note">拖动滑杆更换目标线</span>
+    </div>
+
+    <div class="engine">
+      <!-- 左：控制台 -->
+      <div class="panel">
+        <div class="p-head">
+          <span class="p-title">Prediction Console</span>
+          <span class="p-title" style="letter-spacing:.04em" id="model-tag">M2 · NORMAL</span>
+        </div>
+        <div class="p-body">
+          <div class="player-row">
+            <div class="avatar" id="avatar">SC</div>
+            <div>
+              <div class="p-name" id="pname">Stephen Curry</div>
+              <div class="p-meta" id="pmeta">GSW · PG · vs BOS · 主场</div>
+            </div>
+            <select class="select" id="player-select"></select>
+          </div>
+
+          <div class="stats-tabs" id="stat-tabs">
+            <div class="tab on" data-stat="pts">PTS</div>
+            <div class="tab" data-stat="reb">REB</div>
+            <div class="tab" data-stat="ast">AST</div>
+            <div class="tab" data-stat="pra">PRA</div>
+          </div>
+
+          <div class="big-row">
+            <div class="big" id="big">—</div>
+            <div class="big-unit">%</div>
+            <div class="big-label" id="big-label">超过 25.5 分</div>
+          </div>
+
+          <div class="split">
+            <div class="split-over" id="split-over" style="width:50%"></div>
+            <div class="split-under" id="split-under" style="width:50%"></div>
+          </div>
+          <div class="split-legend">
+            <span>OVER <b id="over-pct">—</b></span>
+            <span>UNDER <b id="under-pct">—</b></span>
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-head">
+              <span class="slider-label" id="line-label">目标线 TARGET LINE</span>
+              <span class="slider-val" id="line-val">25.5</span>
+            </div>
+            <input type="range" id="line-slider" min="0" max="50" step="0.5" value="25.5">
+          </div>
+
+          <div class="metas">
+            <div class="meta"><div class="meta-k">预测均值</div><div class="meta-v" id="m-mean">—</div></div>
+            <div class="meta"><div class="meta-k">标准差</div><div class="meta-v" id="m-sd">—</div></div>
+            <div class="meta"><div class="meta-k">80% 区间</div><div class="meta-v" id="m-ci" style="font-size:12.5px">—</div></div>
+            <div class="meta"><div class="meta-k">样本</div><div class="meta-v" id="m-n">—</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右：图表 -->
+      <div class="panel">
+        <div class="p-head">
+          <span class="p-title">Probability Distribution</span>
+          <span class="p-title" id="chart-label" style="letter-spacing:.04em">PTS</span>
+        </div>
+        <div class="chart-box">
+          <svg class="chart-svg" id="chart" viewBox="0 0 720 180" preserveAspectRatio="none"></svg>
+          <div class="axis"><span id="ax-lo">—</span><span id="ax-mid">—</span><span id="ax-hi">—</span></div>
+          <div class="factors" id="factors"></div>
+        </div>
+      </div>
+    </div>
+    <hr class="rule">
+  </div>
+</section>
+
+<!-- ============ 预测榜 ============ -->
+<section id="board">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-label">03 / Board</span>
+      <span class="sec-title">今日预测榜</span>
+      <div class="chips" id="board-chips">
+        <button class="chip on" data-stat="pts">PTS</button>
+        <button class="chip" data-stat="reb">REB</button>
+        <button class="chip" data-stat="ast">AST</button>
+        <button class="chip" data-stat="pra">PRA</button>
+      </div>
+    </div>
+    <div class="panel table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th class="sortable" data-key="name">球员</th>
+            <th>对阵</th>
+            <th class="num sortable" data-key="line">目标线</th>
+            <th class="num sortable" data-key="prob">达标概率</th>
+            <th class="num sortable" data-key="mean">预测均值</th>
+            <th class="num sortable" data-key="n">样本</th>
+            <th>置信度</th>
+          </tr>
+        </thead>
+        <tbody id="board-body"></tbody>
+      </table>
+    </div>
+    <hr class="rule">
+  </div>
+</section>
+
+<!-- ============ 模型表现 ============ -->
+<section id="model">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-label">04 / Validation</span>
+      <span class="sec-title">模型表现</span>
+      <span class="sec-note">走查回测 · 2025-26 赛季</span>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi">
+        <div class="kpi-k">Brier Score</div>
+        <div class="kpi-v" style="color:var(--green)">0.2274</div>
+        <div class="kpi-s">基准 0.2500 · 越低越好</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-k">Log Loss</div>
+        <div class="kpi-v">0.6421</div>
+        <div class="kpi-s">基准 0.6931</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-k">MAE (得分)</div>
+        <div class="kpi-v">5.81</div>
+        <div class="kpi-s">点</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-k">校准误差</div>
+        <div class="kpi-v" style="color:var(--green)">2.1%</div>
+        <div class="kpi-s">24,180 条样本</div>
+      </div>
+    </div>
+
+    <div class="cal-grid">
+      <div class="panel">
+        <div class="p-head">
+          <span class="p-title">Calibration Curve</span>
+          <span class="p-title" style="letter-spacing:.04em">预测 vs 实际</span>
+        </div>
+        <div class="chart-box">
+          <svg class="chart-svg" id="cal-chart" viewBox="0 0 640 320"></svg>
+          <div class="legend">
+            <span><i style="background:#4ade80"></i>实际频率</span>
+            <span><i style="background:#42536a;height:1px"></i>完美校准</span>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="p-head">
+          <span class="p-title">Method Notes</span>
+        </div>
+        <div class="p-body notes">
+          <p><b>特征：</b>EWMA 赛季均值、近 10 场波动、对手防守效率、比赛节奏、主客场、背靠背、休息天数。</p>
+          <p><b>分布：</b>计数类指标假设为正态，不做下限截断；后续版本将替换为负二项分布以修正低分段概率。</p>
+          <p><b>验证：</b>按赛季走查，训练窗口截至 2024-25，2025-26 仅用于最终报告，未参与调参。</p>
+          <p><b>已知局限：</b>未接入实时伤病与首发信息，分钟数按赛季均值估计，垃圾时间未被建模。模型不构成任何投注建议。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap" style="display:flex;justify-content:space-between;width:100%;flex-wrap:wrap;gap:10px;padding:0">
+    <span class="mono">COURT INTEL · v0.1 · 示例数据集</span>
+    <span>页面内所有球员与数值均为演示数据，不构成投注建议</span>
+  </div>
+</footer>
+
+<script>
+/* ================= 数据（演示用，真实项目由 calc.py 生成） ================= */
+const DEMO = [
+  {name:"Stephen Curry",  team:"GSW", pos:"PG", opp:"BOS", home:true,  min:33.2,
+   s:{pts:{m:26.4,s:8.2,n:18}, reb:{m:4.6,s:2.1,n:18}, ast:{m:6.1,s:2.8,n:18}, pra:{m:37.1,s:10.4,n:18}}},
+  {name:"Nikola Jokic",   team:"DEN", pos:"C",  opp:"PHX", home:false, min:34.6,
+   s:{pts:{m:28.9,s:7.4,n:21}, reb:{m:12.4,s:3.1,n:21}, ast:{m:9.8,s:2.6,n:21}, pra:{m:51.1,s:9.3,n:21}}},
+  {name:"Luka Doncic",    team:"LAL", pos:"PG", opp:"DAL", home:true,  min:35.8,
+   s:{pts:{m:31.2,s:9.1,n:16}, reb:{m:8.4,s:2.9,n:16}, ast:{m:8.7,s:3.0,n:16}, pra:{m:48.3,s:11.6,n:16}}},
+  {name:"Victor Wembanyama",team:"SAS",pos:"C", opp:"OKC", home:true,  min:32.1,
+   s:{pts:{m:24.6,s:7.8,n:19}, reb:{m:10.9,s:3.4,n:19}, ast:{m:3.9,s:1.9,n:19}, pra:{m:39.4,s:9.8,n:19}}},
+  {name:"Giannis Antetokounmpo",team:"MIL",pos:"F",opp:"NYK",home:false,min:34.2,
+   s:{pts:{m:30.4,s:7.1,n:17}, reb:{m:11.2,s:2.8,n:17}, ast:{m:5.9,s:2.2,n:17}, pra:{m:47.5,s:9.1,n:17}}},
+  {name:"Shai Gilgeous-Alexander",team:"OKC",pos:"G",opp:"SAS",home:false,min:34.9,
+   s:{pts:{m:29.8,s:6.9,n:20}, reb:{m:5.2,s:1.8,n:20}, ast:{m:6.4,s:2.3,n:20}, pra:{m:41.4,s:8.7,n:20}}},
+  {name:"Jayson Tatum",   team:"BOS", pos:"F",  opp:"GSW", home:false, min:35.1,
+   s:{pts:{m:27.6,s:8.4,n:19}, reb:{m:8.7,s:2.5,n:19}, ast:{m:5.1,s:2.1,n:19}, pra:{m:41.4,s:9.9,n:19}}},
+  {name:"Anthony Edwards",team:"MIN", pos:"G",  opp:"MEM", home:true,  min:34.4,
+   s:{pts:{m:26.8,s:8.6,n:18}, reb:{m:5.4,s:1.9,n:18}, ast:{m:4.7,s:2.0,n:18}, pra:{m:36.9,s:9.4,n:18}}},
+  {name:"Tyrese Haliburton",team:"IND",pos:"PG",opp:"CLE", home:true,  min:33.6,
+   s:{pts:{m:19.4,s:6.2,n:20}, reb:{m:4.1,s:1.7,n:20}, ast:{m:10.2,s:2.9,n:20}, pra:{m:33.7,s:8.1,n:20}}},
+  {name:"LeBron James",   team:"LAL", pos:"F",  opp:"DAL", home:true,  min:34.0,
+   s:{pts:{m:23.9,s:7.6,n:15}, reb:{m:7.6,s:2.4,n:15}, ast:{m:8.1,s:2.7,n:15}, pra:{m:39.6,s:9.2,n:15}}},
+  {name:"Joel Embiid",    team:"PHI", pos:"C",  opp:"MIA", home:false, min:31.4,
+   s:{pts:{m:27.1,s:8.9,n:12}, reb:{m:9.4,s:3.2,n:12}, ast:{m:4.2,s:1.9,n:12}, pra:{m:40.7,s:10.8,n:12}}},
+  {name:"Jalen Brunson",  team:"NYK", pos:"PG", opp:"MIL", home:true,  min:34.8,
+   s:{pts:{m:25.8,s:7.2,n:19}, reb:{m:3.4,s:1.5,n:19}, ast:{m:7.3,s:2.4,n:19}, pra:{m:36.5,s:8.3,n:19}}}
+];
+
+/* 页面默认用内嵌演示数据；若能读到同目录 data.json，则自动切换为真实计算结果 */
+let PLAYERS = DEMO;
+
+function normalizePlayer(p){
+  const n0 = p.games_played ?? 0;
+  const mk = src => src ? { m: src.mean, s: src.sd, n: src.games ?? n0 } : null;
+  return {
+    name: p.name,
+    team: p.team,
+    pos:  p.pos ?? "—",
+    opp:  p.opp ?? "TBD",
+    home: !!p.home,
+    min:  p.minutes?.mean ?? p.min ?? 32,
+    s: {
+      pts: mk(p.points),
+      reb: mk(p.rebounds),
+      ast: mk(p.assists),
+      pra: mk(p.pra)
+    }
+  };
+}
+
+async function loadRealData(){
+  try{
+    const r = await fetch("data.json", { cache: "no-store" });
+    if(!r.ok) return false;
+    const d = await r.json();
+    const list = (d.players || []).map(normalizePlayer).filter(p => p.s.pts);
+    if(!list.length) return false;
+
+    PLAYERS = list;
+
+    if(Array.isArray(d.games) && d.games.length){
+      GAMES.length = 0;
+      GAMES.push(...d.games);
+    }
+    const node = document.querySelector(".sync");
+    if(node && d.updated_at){
+      const t = new Date(d.updated_at);
+      const hh = String(t.getHours()).padStart(2,"0");
+      const mm = String(t.getMinutes()).padStart(2,"0");
+      node.innerHTML = `<span class="dot"></span>SYNC ${hh}:${mm}`;
+    }
+    return true;
+  }catch(e){
+    return false;
+  }
+}
+
+const LINE_DEFAULT = {
+  pts:{min:0,max:45,step:0.5,def:25.5,unit:"分"},
+  reb:{min:0,max:20,step:0.5,def:8.5,unit:"个篮板"},
+  ast:{min:0,max:18,step:0.5,def:6.5,unit:"次助攻"},
+  pra:{min:0,max:70,step:0.5,def:38.5,unit:"(得分+篮板+助攻)"}
+};
+const STAT_LABEL = {pts:"得分", reb:"篮板", ast:"助攻", pra:"PRA"};
+
+const GAMES = [
+  {away:"BOS",ar:"18-5", home:"GSW",hr:"14-9", time:"10:00", status:"soon", spread:"GSW -2.5", total:228.5},
+  {away:"DEN",ar:"17-6", home:"PHX",hr:"11-12", time:"22:00", status:"live", spread:"DEN -4.5", total:225.0},
+  {away:"LAL",ar:"15-8", home:"DAL",hr:"12-11", time:"09:30", status:"final", spread:"LAL -1.0", total:231.5},
+  {away:"SAS",ar:"16-7", home:"OKC",hr:"19-4", time:"11:00", status:"soon", spread:"OKC -7.5", total:221.0},
+  {away:"MIL",ar:"13-10",home:"NYK",hr:"16-7", time:"08:00", status:"final", spread:"NYK -5.0", total:218.0},
+  {away:"IND",ar:"12-11",home:"CLE",hr:"17-6", time:"10:30", status:"soon", spread:"CLE -6.5", total:234.0}
+];
+
+/* ================= 数学 ================= */
+function normCdf(x){
+  const t = 1/(1+0.2316419*Math.abs(x));
+  const d = 0.3989422804014327*Math.exp(-x*x/2);
+  let p = d*t*(0.319381530 + t*(-0.356563782 + t*(1.781477937 + t*(-1.821255978 + t*1.330274429))));
+  return x > 0 ? 1-p : p;
+}
+function probOver(line, m, s){ return 1 - normCdf((line - m)/s); }
+
+/* ================= 状态 ================= */
+const state = { p:0, stat:"pts", line:25.5, boardStat:"pts", sortKey:"prob", sortDir:-1 };
+
+/* ================= 渲染：赛程 ================= */
+function renderSlate(){
+  const el = document.getElementById("slate-grid");
+  el.innerHTML = GAMES.map(g=>{
+    const cls = g.status==="live"?"live":g.status==="final"?"final":"soon";
+    const txt = g.status==="live"?"LIVE":g.status==="final"?"FINAL":"TODAY";
+    return `<div class="game">
+      <div class="game-top">
+        <span class="game-time">${g.time} ET</span>
+        <span class="pill ${cls}">${txt}</span>
+      </div>
+      <div class="matchup">
+        <span class="team away"><span><span class="abbr">${g.away}</span><span class="record"> ${g.ar}</span></span></span>
+        <span class="at">@</span>
+        <span class="team"><span><span class="abbr">${g.home}</span><span class="record"> ${g.hr}</span></span></span>
+      </div>
+      <div class="game-line"><span>SPREAD <b>${g.spread}</b></span><span>O/U <b>${g.total}</b></span></div>
+    </div>`;
+  }).join("");
+}
+
+/* ================= 渲染：控制台 ================= */
+function renderConsole(){
+  const p = PLAYERS[state.p];
+  const st = p.s[state.stat];
+  const cfg = LINE_DEFAULT[state.stat];
+
+  document.getElementById("avatar").textContent =
+    p.name.split(" ").map(w=>w[0]).slice(0,2).join("");
+  document.getElementById("pname").textContent = p.name;
+  document.getElementById("pmeta").textContent =
+    `${p.team} · ${p.pos} · vs ${p.opp} · ${p.home?"主场":"客场"}`;
+
+  const sel = document.getElementById("player-select");
+  if(sel.options.length===0){
+    sel.innerHTML = PLAYERS.map((x,i)=>`<option value="${i}">${x.name}</option>`).join("");
+    sel.addEventListener("change", e=>{
+      state.p = +e.target.value;
+      state.line = LINE_DEFAULT[state.stat].def;
+      renderConsole();
+    });
+  }
+  sel.value = state.p;
+
+  document.querySelectorAll("#stat-tabs .tab").forEach(t=>{
+    t.classList.toggle("on", t.dataset.stat===state.stat);
+  });
+
+  const prob = probOver(state.line, st.m, st.s);
+  const pct = prob*100;
+
+  const big = document.getElementById("big");
+  big.textContent = pct.toFixed(1);
+  big.style.color = pct>=60 ? "var(--green)" : pct>=45 ? "#e8eef7" : "var(--red)";
+
+  document.getElementById("big-label").textContent =
+    `超过 ${state.line.toFixed(1)} ${cfg.unit}`;
+  document.getElementById("over-pct").textContent = pct.toFixed(1)+"%";
+  document.getElementById("under-pct").textContent = (100-pct).toFixed(1)+"%";
+  document.getElementById("split-over").style.width = pct+"%";
+  document.getElementById("split-under").style.width = (100-pct)+"%";
+
+  const slider = document.getElementById("line-slider");
+  slider.min = cfg.min; slider.max = cfg.max; slider.step = cfg.step; slider.value = state.line;
+  document.getElementById("line-val").textContent = state.line.toFixed(1);
+
+  document.getElementById("m-mean").textContent = st.m.toFixed(1);
+  document.getElementById("m-sd").textContent = st.s.toFixed(1);
+  document.getElementById("m-ci").textContent =
+    `${Math.max(0,(st.m-1.28*st.s)).toFixed(1)} – ${(st.m+1.28*st.s).toFixed(1)}`;
+  document.getElementById("m-n").textContent = st.n + " 场";
+
+  document.getElementById("chart-label").textContent = state.stat.toUpperCase();
+  renderChart(st);
+  renderFactors(st);
+}
+
+function renderChart(st){
+  const m = st.m, s = st.s, line = state.line;
+  const W=720, H=180, BASE=H-6, TOP=22;
+  const x0 = Math.max(0, m - 3.2*s), x1 = m + 3.2*s;
+  const pdf = x => Math.exp(-((x-m)*(x-m))/(2*s*s))/(s*Math.sqrt(2*Math.PI));
+  const maxY = pdf(m);
+  const X = v => ((v-x0)/(x1-x0))*W;
+  const Y = v => BASE - (v/maxY)*(BASE-TOP);
+
+  let curve = "";
+  for(let i=0;i<=160;i++){
+    const x = x0+(x1-x0)*i/160;
+    curve += (i?"L":"M") + X(x).toFixed(2) + "," + Y(pdf(x)).toFixed(2);
+  }
+
+  const start = Math.min(Math.max(line, x0), x1);
+  let tail = "";
+  const steps = 70;
+  for(let i=0;i<=steps;i++){
+    const x = start + (x1-start)*i/steps;
+    tail += (i?"L":"M") + X(x).toFixed(2) + "," + Y(pdf(x)).toFixed(2);
+  }
+  tail += `L${X(x1).toFixed(2)},${BASE}L${X(start).toFixed(2)},${BASE}Z`;
+
+  const grid = [0.25,0.5,0.75].map(f=>{
+    const y = BASE - f*(BASE-TOP);
+    return `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#151d29" stroke-width="1"/>`;
+  }).join("");
+
+  document.getElementById("chart").innerHTML = `
+    <defs>
+      <linearGradient id="fillg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#4ade80" stop-opacity=".30"/>
+        <stop offset="100%" stop-color="#4ade80" stop-opacity=".04"/>
+      </linearGradient>
+    </defs>
+    ${grid}
+    <path d="${tail}" fill="url(#fillg)"/>
+    <path d="${curve}" fill="none" stroke="#3f5470" stroke-width="2"/>
+    <line x1="${X(start)}" y1="${TOP-6}" x2="${X(start)}" y2="${BASE}" stroke="#8296ad" stroke-width="1" stroke-dasharray="3 3"/>
+    <circle cx="${X(start)}" cy="${Y(pdf(start))}" r="3.5" fill="#e8eef7"/>
+    <line x1="0" y1="${BASE}" x2="${W}" y2="${BASE}" stroke="#1b2534" stroke-width="1"/>
+  `;
+
+  document.getElementById("ax-lo").textContent = x0.toFixed(0);
+  document.getElementById("ax-mid").textContent = "均值 " + m.toFixed(1);
+  document.getElementById("ax-hi").textContent = x1.toFixed(0);
+}
+
+function renderFactors(st){
+  const p = PLAYERS[state.p];
+  const items = [
+    {n:"对手防守效率", v: p.opp==="BOS"||p.opp==="OKC" ? -1.2 : 0.6},
+    {n:"比赛节奏",     v: (p.team==="GSW"||p.team==="IND"||p.team==="LAL") ? 1.4 : -0.4},
+    {n:"主客场",       v: p.home ? 0.8 : -0.8},
+    {n:"近期状态",     v: (state.p%3===0) ? 1.1 : -0.3}
+  ];
+  document.getElementById("factors").innerHTML =
+    `<div style="font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-bottom:6px">主要影响因素</div>` +
+    items.map(f=>{
+      const w = Math.min(100, Math.abs(f.v)/1.6*100);
+      const c = f.v>=0 ? "var(--green)" : "var(--red)";
+      return `<div class="factor">
+        <span class="factor-name" style="width:100px">${f.n}</span>
+        <span class="factor-bar"><i style="width:${w}%;background:${c}"></i></span>
+        <span class="factor-val" style="color:${c}">${f.v>0?"+":""}${f.v.toFixed(1)}</span>
+      </div>`;
+    }).join("");
+}
+
+/* ================= 渲染：预测榜 ================= */
+function renderBoard(){
+  const rows = PLAYERS.map((p,i)=>{
+    const st = p.s[state.boardStat];
+    const cfg = LINE_DEFAULT[state.boardStat];
+    const line = (state.boardStat==="reb"||state.boardStat==="ast")
+      ? Math.floor(st.m)+0.5
+      : Math.round(st.m)-0.5;
+    const prob = probOver(line, st.m, st.s);
+    return {i, name:p.name, team:p.team, opp:p.opp, home:p.home,
+            line, prob, mean:st.m, n:st.n, sd:st.s};
+  });
+
+  rows.sort((a,b)=>{
+    const k = state.sortKey;
+    let av = k==="name" ? a.name : a[k];
+    let bv = k==="name" ? b.name : b[k];
+    if(k==="name") return state.sortDir * av.localeCompare(bv);
+    return state.sortDir * (av-bv);
+  });
+
+  document.getElementById("board-body").innerHTML = rows.map(r=>{
+    const conf = r.n>=18?"high":r.n>=14?"med":"low";
+    const confTxt = conf==="high"?"高":conf==="med"?"中":"低";
+    return `<tr data-i="${r.i}">
+      <td><span class="pl-name">${r.name}</span><span class="pl-team">${r.team}</span></td>
+      <td><span class="maaach">${r.home?"vs":"@"} ${r.opp}</span></td>
+      <td class="num">${r.line.toFixed(1)}</td>
+      <td class="num prob-cell"><span class="bar-mini"><i style="width:${r.prob*100}%"></i></span>${(r.prob*100).toFixed(1)}%</td>
+      <td class="num">${r.mean.toFixed(1)}</td>
+      <td class="num" style="color:var(--dim)">${r.n}</td>
+      <td><span class="conf ${conf}">${confTxt}</span></td>
+    </tr>`;
+  }).join("");
+
+  document.querySelectorAll("#board-body tr").forEach(tr=>{
+    tr.addEventListener("click", ()=>{
+      state.p = +tr.dataset.i;
+      state.stat = state.boardStat;
+      const st = PLAYERS[state.p].s[state.stat];
+      state.line = (state.stat==="reb"||state.stat==="ast")
+        ? Math.floor(st.m)+0.5 : Math.round(st.m)-0.5;
+      renderConsole();
+      document.getElementById("engine").scrollIntoView({behavior:"smooth"});
+    });
+  });
+}
+
+/* ================= 渲染：校准曲线 ================= */
+function renderCalibration(){
+  const W=640,H=320,P=44;
+  const bins = [0.05,0.15,0.25,0.35,0.45,0.55,0.65,0.75,0.85,0.95];
+  const actual = [0.058,0.141,0.262,0.336,0.462,0.541,0.664,0.737,0.861,0.944];
+  const X = v => P + v*(W-2*P);
+  const Y = v => H-P - v*(H-2*P);
+
+  let grid="";
+  for(let i=0;i<=4;i++){
+    const g = i/4;
+    grid += `<line x1="${X(g)}" y1="${Y(0)}" x2="${X(g)}" y2="${Y(1)}" stroke="#151d29"/>`;
+    grid += `<line x1="${X(0)}" y1="${Y(g)}" x2="${X(1)}" y2="${Y(g)}" stroke="#151d29"/>`;
+    grid += `<text x="${X(g)}" y="${H-P+16}" fill="#5b6c82" font-size="10" font-family="monospace" text-anchor="middle">${(g*100).toFixed(0)}</text>`;
+    grid += `<text x="${P-10}" y="${Y(g)+3}" fill="#5b6c82" font-size="10" font-family="monospace" text-anchor="end">${(g*100).toFixed(0)}</text>`;
+  }
+
+  let line = bins.map((b,i)=>`${i?"L":"M"}${X(b).toFixed(1)},${Y(actual[i]).toFixed(1)}`).join("");
+  let dots = bins.map((b,i)=>`<circle cx="${X(b).toFixed(1)}" cy="${Y(actual[i]).toFixed(1)}" r="3.5" fill="#4ade80"/>`).join("");
+
+  document.getElementById("cal-chart").innerHTML = `
+    ${grid}
+    <line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="#42536a" stroke-dasharray="4 4"/>
+    <path d="${line}" fill="none" stroke="#4ade80" stroke-width="2" stroke-opacity=".55"/>
+    ${dots}
+    <text x="${W/2}" y="${H-6}" fill="#5b6c82" font-size="10.5" font-family="monospace" text-anchor="middle">预测概率 %</text>
+    <text x="14" y="${H/2}" fill="#5b6c82" font-size="10.5" font-family="monospace" text-anchor="middle" transform="rotate(-90 14 ${H/2})">实际频率 %</text>
+  `;
+}
+
+/* ================= 事件 ================= */
+document.querySelectorAll("#stat-tabs .tab").forEach(t=>{
+  t.addEventListener("click", ()=>{
+    state.stat = t.dataset.stat;
+    state.line = LINE_DEFAULT[state.stat].def;
+    renderConsole();
+  });
+});
+
+document.getElementById("line-slider").addEventListener("input", e=>{
+  state.line = parseFloat(e.target.value);
+  renderConsole();
+});
+
+document.querySelectorAll("#board-chips .chip").forEach(c=>{
+  c.addEventListener("click", ()=>{
+    state.boardStat = c.dataset.stat;
+    document.querySelectorAll("#board-chips .chip").forEach(x=>x.classList.remove("on"));
+    c.classList.add("on");
+    renderBoard();
+  });
+});
+
+document.querySelectorAll("thead th.sortable").forEach(th=>{
+  th.addEventListener("click", ()=>{
+    const k = th.dataset.key;
+    if(state.sortKey===k){ state.sortDir *= -1; }
+    else { state.sortKey = k; state.sortDir = -1; }
+    renderBoard();
+  });
+});
+
+/* ================= 启动 ================= */
+(async function init(){
+  await loadRealData();
+  renderSlate();
+  renderConsole();
+  renderBoard();
+  renderCalibration();
+})();
+</script>
+</body>
+</html>

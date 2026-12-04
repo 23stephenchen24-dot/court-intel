@@ -1,0 +1,325 @@
+{
+  "updated_at": "2026-12-04T21:19:31Z",
+  "alpha": 0.12,
+  "players": [
+    {
+      "id": 1629029,
+      "name": "Luka Dončić",
+      "team": "LAL",
+      "opp": "OKC",
+      "home": false,
+      "games_played": 64,
+      "last_game": "2026-04-02",
+      "points": {
+        "mean": 34.98,
+        "sd": 12.65,
+        "games": 64
+      },
+      "rebounds": {
+        "mean": 6.94,
+        "sd": 2.43,
+        "games": 64
+      },
+      "assists": {
+        "mean": 7.42,
+        "sd": 3.35,
+        "games": 64
+      },
+      "pra": {
+        "mean": 49.34,
+        "sd": 13.73,
+        "games": 64
+      }
+    },
+    {
+      "id": 203954,
+      "name": "Joel Embiid",
+      "team": "PHI",
+      "opp": "SAS",
+      "home": false,
+      "games_played": 38,
+      "last_game": "2026-04-06",
+      "points": {
+        "mean": 29.0,
+        "sd": 6.7,
+        "games": 38
+      },
+      "rebounds": {
+        "mean": 8.71,
+        "sd": 3.15,
+        "games": 38
+      },
+      "assists": {
+        "mean": 4.2,
+        "sd": 2.43,
+        "games": 38
+      },
+      "pra": {
+        "mean": 41.91,
+        "sd": 7.7,
+        "games": 38
+      }
+    },
+    {
+      "id": 1641705,
+      "name": "Victor Wembanyama",
+      "team": "SAS",
+      "opp": "DAL",
+      "home": true,
+      "games_played": 64,
+      "last_game": "2026-04-10",
+      "points": {
+        "mean": 28.92,
+        "sd": 10.26,
+        "games": 64
+      },
+      "rebounds": {
+        "mean": 12.75,
+        "sd": 4.37,
+        "games": 64
+      },
+      "assists": {
+        "mean": 3.82,
+        "sd": 2.15,
+        "games": 64
+      },
+      "pra": {
+        "mean": 45.49,
+        "sd": 14.36,
+        "games": 64
+      }
+    },
+    {
+      "id": 1628983,
+      "name": "Shai Gilgeous-Alexander",
+      "team": "OKC",
+      "opp": "LAC",
+      "home": false,
+      "games_played": 68,
+      "last_game": "2026-04-08",
+      "points": {
+        "mean": 28.24,
+        "sd": 8.69,
+        "games": 68
+      },
+      "rebounds": {
+        "mean": 3.52,
+        "sd": 2.19,
+        "games": 68
+      },
+      "assists": {
+        "mean": 7.04,
+        "sd": 2.93,
+        "games": 68
+      },
+      "pra": {
+        "mean": 38.8,
+        "sd": 8.93,
+        "games": 68
+      }
+    },
+    {
+      "id": 203507,
+      "name": "Giannis Antetokounmpo",
+      "team": "MIL",
+      "opp": "IND",
+      "home": true,
+      "games_played": 36,
+      "last_game": "2026-03-15",
+      "points": {
+        "mean": 25.9,
+        "sd": 6.15,
+        "games": 36
+      },
+      "rebounds": {
+        "mean": 9.46,
+        "sd": 4.07,
+        "games": 36
+      },
+      "assists": {
+        "mean": 5.12,
+        "sd": 2.88,
+        "games": 36
+      },
+      "pra": {
+        "mean": 40.49,
+        "sd": 9.53,
+        "games": 36
+      }
+    },
+    {
+      "id": 203999,
+      "name": "Nikola Jokić",
+      "team": "DEN",
+      "opp": "SAS",
+      "home": false,
+      "games_played": 65,
+      "last_game": "2026-04-12",
+      "points": {
+        "mean": 25.25,
+        "sd": 8.97,
+        "games": 65
+      },
+      "rebounds": {
+        "mean": 13.41,
+        "sd": 4.25,
+        "games": 65
+      },
+      "assists": {
+        "mean": 10.64,
+        "sd": 4.9,
+        "games": 65
+      },
+      "pra": {
+        "mean": 49.31,
+        "sd": 11.76,
+        "games": 65
+      }
+    },
+    {
+      "id": 1630162,
+      "name": "Anthony Edwards",
+      "team": "MIN",
+      "opp": "HOU",
+      "home": false,
+      "games_played": 61,
+      "last_game": "2026-04-10",
+      "points": {
+        "mean": 24.97,
+        "sd": 11.24,
+        "games": 61
+      },
+      "rebounds": {
+        "mean": 3.9,
+        "sd": 2.4,
+        "games": 61
+      },
+      "assists": {
+        "mean": 3.74,
+        "sd": 1.32,
+        "games": 61
+      },
+      "pra": {
+        "mean": 32.61,
+        "sd": 12.83,
+        "games": 61
+      }
+    },
+    {
+      "id": 1628973,
+      "name": "Jalen Brunson",
+      "team": "NYK",
+      "opp": "TOR",
+      "home": true,
+      "games_played": 74,
+      "last_game": "2026-04-10",
+      "points": {
+        "mean": 24.69,
+        "sd": 7.12,
+        "games": 74
+      },
+      "rebounds": {
+        "mean": 2.95,
+        "sd": 1.99,
+        "games": 74
+      },
+      "assists": {
+        "mean": 8.09,
+        "sd": 3.82,
+        "games": 74
+      },
+      "pra": {
+        "mean": 35.73,
+        "sd": 7.34,
+        "games": 74
+      }
+    },
+    {
+      "id": 201939,
+      "name": "Stephen Curry",
+      "team": "GSW",
+      "opp": "LAC",
+      "home": false,
+      "games_played": 43,
+      "last_game": "2026-04-12",
+      "points": {
+        "mean": 23.02,
+        "sd": 8.46,
+        "games": 43
+      },
+      "rebounds": {
+        "mean": 3.29,
+        "sd": 1.9,
+        "games": 43
+      },
+      "assists": {
+        "mean": 4.36,
+        "sd": 2.76,
+        "games": 43
+      },
+      "pra": {
+        "mean": 30.67,
+        "sd": 8.23,
+        "games": 43
+      }
+    },
+    {
+      "id": 1628369,
+      "name": "Jayson Tatum",
+      "team": "BOS",
+      "opp": "NYK",
+      "home": false,
+      "games_played": 16,
+      "last_game": "2026-04-09",
+      "points": {
+        "mean": 21.81,
+        "sd": 4.92,
+        "games": 16
+      },
+      "rebounds": {
+        "mean": 10.72,
+        "sd": 3.93,
+        "games": 16
+      },
+      "assists": {
+        "mean": 6.26,
+        "sd": 2.9,
+        "games": 16
+      },
+      "pra": {
+        "mean": 38.78,
+        "sd": 8.11,
+        "games": 16
+      }
+    },
+    {
+      "id": 2544,
+      "name": "LeBron James",
+      "team": "LAL",
+      "opp": "UTA",
+      "home": true,
+      "games_played": 60,
+      "last_game": "2026-04-12",
+      "points": {
+        "mean": 20.53,
+        "sd": 6.43,
+        "games": 60
+      },
+      "rebounds": {
+        "mean": 6.74,
+        "sd": 2.59,
+        "games": 60
+      },
+      "assists": {
+        "mean": 8.34,
+        "sd": 3.93,
+        "games": 60
+      },
+      "pra": {
+        "mean": 35.62,
+        "sd": 10.74,
+        "games": 60
+      }
+    }
+  ]
+}
