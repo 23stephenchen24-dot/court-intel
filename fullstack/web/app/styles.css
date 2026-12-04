@@ -61,3 +61,5 @@ button:disabled { opacity: .6; cursor: wait; }
 .chart-key span:first-child { color: #65dfa4; }
 .chart-key span:last-child { color: #92b6f3; }
 .calibration-chart { max-height: 330px; }
+
+.calibration-experiment { border-top: 1px solid var(--border); margin-top: 1.3rem; padding-top: 1rem; }

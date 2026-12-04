@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from itertools import groupby
 from pathlib import Path
 
+from calibration import apply_monotone, fit_monotone
 from db import connect
 from model import MAX_SAMPLES, MIN_SAMPLES, MODEL_VERSION, historical_distribution
 from schedule import today
@@ -42,8 +43,9 @@ def measure(predictions):
     }
 
 
-def evaluate(rows, start, through):
+def evaluate(rows, start, through, fit_through=None):
     model, baseline = [], []
+    fit, test = [], []
     evaluated_players = set()
     evaluation_dates = set()
     skipped = 0
@@ -65,6 +67,11 @@ def evaluate(rows, start, through):
                         outcome = int(score > line)
                         model.append((probability, outcome))
                         baseline.append((baseline_probability, outcome))
+                        if fit_through is not None:
+                            if day <= fit_through:
+                                fit.append((probability, outcome))
+                            else:
+                                test.append((day, player_id, probability, outcome))
                     evaluated_players.add(player_id)
                     evaluation_dates.add(day)
             history.extendleft(scores)
@@ -72,7 +79,7 @@ def evaluate(rows, start, through):
     if not model:
         raise ValueError("No eligible player games in this evaluation window")
 
-    return {
+    report = {
         "model_version": MODEL_VERSION,
         "start": start.isoformat(),
         "through": through.isoformat(),
@@ -87,14 +94,42 @@ def evaluate(rows, start, through):
         "baseline": measure(baseline),
     }
 
+    if fit_through is not None:
+        report["calibration"] = evaluate_calibration(start, fit_through, fit, test)
+    return report
+
+
+def evaluate_calibration(start, fit_through, fit, test):
+    if len(fit) < 100 or len(test) < 100 or len({outcome for _, outcome in fit}) < 2:
+        raise ValueError("Insufficient resolved observations for a calibration comparison")
+
+    knots = fit_monotone(measure(fit)["bins"])
+    unadjusted = [(probability, outcome) for _, _, probability, outcome in test]
+    adjusted = [(apply_monotone(knots, probability), outcome) for probability, outcome in unadjusted]
+    return {
+        "fit_start": start.isoformat(),
+        "fit_through": fit_through.isoformat(),
+        "fit_count": len(fit),
+        "test_start": min(row[0] for row in test).isoformat(),
+        "test_through": max(row[0] for row in test).isoformat(),
+        "test_count": len(test),
+        "test_player_count": len({row[1] for row in test}),
+        "unadjusted": measure(unadjusted),
+        "adjusted": measure(adjusted),
+    }
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--start", required=True, type=date.fromisoformat)
     parser.add_argument("--through", type=date.fromisoformat, default=today() - timedelta(days=1))
+    parser.add_argument("--calibrate-through", type=date.fromisoformat,
+                        help="Last date used to fit the calibration mapping")
     args = parser.parse_args()
     if args.start > args.through or args.through >= today():
         parser.error("Select a completed evaluation window ending before today")
+    if args.calibrate_through is not None and not args.start <= args.calibrate_through < args.through:
+        parser.error("Calibration must end before the evaluation window closes")
 
     with connect() as connection:
         cursor = connection.cursor()
@@ -105,7 +140,7 @@ def main():
                ORDER BY player_id, game_date, game_id""",
             (args.through,),
         )
-        report = evaluate(cursor.fetchall(), args.start, args.through)
+        report = evaluate(cursor.fetchall(), args.start, args.through, args.calibrate_through)
         cursor.execute(
             """INSERT INTO points_backtests
                    (model_version, start_date, through_date, generated_at, report)
@@ -121,6 +156,12 @@ def main():
     for label in ("model", "baseline"):
         metrics = report[label]
         print(f"{label}: Brier {metrics['brier']:.5f}, log loss {metrics['log_loss']:.5f}")
+    if "calibration" in report:
+        comparison = report["calibration"]
+        print(f"Calibration: {comparison['fit_count']} fit, {comparison['test_count']} held-out")
+        for label in ("unadjusted", "adjusted"):
+            metrics = comparison[label]
+            print(f"{label}: Brier {metrics['brier']:.5f}, log loss {metrics['log_loss']:.5f}")
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ const models = [
   { key: "baseline", label: "等权基准", color: "#92b6f3", marker: "square" },
 ];
 
-function CalibrationChart({ report }) {
+function CalibrationChart({ report, series = models }) {
   return <svg className="calibration-chart" viewBox="0 0 550 330" role="img"
     aria-label="校准图，横轴为平均预测概率，纵轴为实际命中率">
     {ticks.map(value => <g key={value}>
@@ -22,7 +22,7 @@ function CalibrationChart({ report }) {
     <text x={x(0)} y="20" fill="#aec0d8">实际命中率</text>
     <text x={x(0.5)} y="323" fill="#aec0d8" textAnchor="middle">平均预测概率</text>
     <line x1={x(0)} y1={y(0)} x2={x(1)} y2={y(1)} stroke="#aec0d8" strokeDasharray="5 4" />
-    {models.flatMap(({ key, label, color, marker }) => report[key].bins.map(bin => {
+    {series.flatMap(({ key, label, color, marker }) => report[key].bins.map(bin => {
       const cx = x(bin.mean_probability);
       const cy = y(bin.observed_rate);
       const title = `${label} · 预测 ${percent(bin.mean_probability)} · 命中 ${percent(bin.observed_rate)} · ${bin.count} 条`;
@@ -31,6 +31,31 @@ function CalibrationChart({ report }) {
         : <rect key={key + bin.lower} x={cx - 4} y={cy - 4} width="8" height="8" fill={color}><title>{title}</title></rect>;
     }))}
   </svg>;
+}
+
+const calibrationSeries = [
+  { key: "unadjusted", label: "校准前", color: "#65dfa4", marker: "circle" },
+  { key: "adjusted", label: "校准后", color: "#92b6f3", marker: "square" },
+];
+
+function CalibrationExperiment({ comparison }) {
+  return <section className="calibration-experiment">
+    <h3>概率校准实验</h3>
+    <p>用 {comparison.fit_start} 至 {comparison.fit_through} 的 {comparison.fit_count.toLocaleString("zh-CN")} 条记录拟合，再用 {comparison.test_start} 至 {comparison.test_through} 的 {comparison.test_count.toLocaleString("zh-CN")} 条记录测试。</p>
+    <div className="table-wrap">
+      <table>
+        <thead><tr><th scope="col">同一批后续比赛</th><th scope="col">Brier 分数</th><th scope="col">对数损失</th></tr></thead>
+        <tbody>{calibrationSeries.map(({ key, label }) => <tr key={key}>
+          <th scope="row">{label}</th>
+          <td>{comparison[key].brier.toFixed(5)}</td>
+          <td>{comparison[key].log_loss.toFixed(5)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+    <p className="chart-key"><span>● 校准前</span><span>■ 校准后</span></p>
+    <CalibrationChart report={comparison} series={calibrationSeries} />
+    <p>这项实验评估按赛前场均得分设定的目标线。概率计算器当前使用近期加权模型的原始概率。</p>
+  </section>;
 }
 
 export default function Accuracy() {
@@ -86,6 +111,7 @@ export default function Accuracy() {
         </div>
       </details>
       <p>目标线取赛前样本场均得分向下取整后加 0.5。两种模型使用相同的赛前样本。样本不足的 {report.skipped_insufficient_history} 条记录已跳过。回测仅包含实际出场的球员，当前模型尚未做概率校准。</p>
+      {report.calibration && <CalibrationExperiment comparison={report.calibration} />}
     </>}
   </section>;
 }
