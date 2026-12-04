@@ -270,7 +270,7 @@
       <span class="brand-sub">NBA Probability Engine</span>
     </div>
     <nav class="nav-links">
-      <a href="#slate">演示赛程</a>
+      <a href="#slate">今日赛程</a>
       <a href="#engine">概率引擎</a>
       <a href="#board">预测榜</a>
       <a href="#model">模型表现</a>
@@ -279,13 +279,13 @@
   </div>
 </header>
 
-<!-- ============ 演示赛程 ============ -->
+<!-- ============ 今日赛程 ============ -->
 <section id="slate">
   <div class="wrap">
     <div class="sec-head">
       <span class="sec-label">01 / Slate</span>
-      <span class="sec-title">演示赛程</span>
-      <span class="sec-note">示例对阵与盘口</span>
+      <span class="sec-title">今日赛程</span>
+      <a class="sec-note" id="slate-source" href="https://www.nba.com/schedule">NBA 官方赛程</a>
     </div>
     <div class="slate" id="slate-grid"></div>
     <hr class="rule">
@@ -536,10 +536,6 @@ async function loadRealData(){
 
     PLAYERS = list;
 
-    if(Array.isArray(d.games) && d.games.length){
-      GAMES.length = 0;
-      GAMES.push(...d.games);
-    }
     const node = document.querySelector(".sync");
     if(node && d.updated_at){
       const t = new Date(d.updated_at);
@@ -561,13 +557,10 @@ const LINE_DEFAULT = {
 };
 const STAT_LABEL = {pts:"得分", reb:"篮板", ast:"助攻", pra:"PRA"};
 
+const SLATE_DATE = "2026-12-04";
 const GAMES = [
-  {away:"BOS",ar:"18-5", home:"GSW",hr:"14-9", time:"10:00", status:"soon", spread:"GSW -2.5", total:228.5},
-  {away:"DEN",ar:"17-6", home:"PHX",hr:"11-12", time:"22:00", status:"live", spread:"DEN -4.5", total:225.0},
-  {away:"LAL",ar:"15-8", home:"DAL",hr:"12-11", time:"09:30", status:"final", spread:"LAL -1.0", total:231.5},
-  {away:"SAS",ar:"16-7", home:"OKC",hr:"19-4", time:"11:00", status:"soon", spread:"OKC -7.5", total:221.0},
-  {away:"MIL",ar:"13-10",home:"NYK",hr:"16-7", time:"08:00", status:"final", spread:"NYK -5.0", total:218.0},
-  {away:"IND",ar:"12-11",home:"CLE",hr:"17-6", time:"10:30", status:"soon", spread:"CLE -6.5", total:234.0}
+  {away:"PHI", home:"ATL", time:"18:00"},
+  {away:"SAS", home:"DAL", time:"20:30"}
 ];
 
 /* ================= 数学 ================= */
@@ -583,23 +576,32 @@ function probOver(line, m, s){ return 1 - normCdf((line - m)/s); }
 const state = { p:0, stat:"pts", line:25.5, boardStat:"pts", sortKey:"prob", sortDir:-1 };
 
 /* ================= 渲染：赛程 ================= */
-function renderSlate(){
+function renderSlate(now = new Date()){
   const el = document.getElementById("slate-grid");
-  el.innerHTML = GAMES.map(g=>{
-    const cls = g.status==="live"?"live":g.status==="final"?"final":"soon";
-    return `<div class="game">
-      <div class="game-top">
-        <span class="game-time">${g.time} ET</span>
-        <span class="pill ${cls}">示例</span>
-      </div>
-      <div class="matchup">
-        <span class="team away"><span><span class="abbr">${g.away}</span><span class="record"> ${g.ar}</span></span></span>
-        <span class="at">@</span>
-        <span class="team"><span><span class="abbr">${g.home}</span><span class="record"> ${g.hr}</span></span></span>
-      </div>
-      <div class="game-line"><span>SPREAD <b>${g.spread}</b></span><span>O/U <b>${g.total}</b></span></div>
-    </div>`;
-  }).join("");
+  const source = document.getElementById("slate-source");
+  const dateParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(now);
+  const part = type => dateParts.find(item => item.type === type).value;
+  const today = [part("year"), part("month"), part("day")].join("-");
+  source.href = `https://www.nba.com/games?date=${today}`;
+  if(today !== SLATE_DATE){
+    el.textContent = "本站暂无当天赛程，请查看 NBA 官方赛程。";
+    return;
+  }
+  source.textContent = `${SLATE_DATE} · NBA 官方赛程`;
+  el.innerHTML = GAMES.map(game => `<div class="game">
+    <div class="game-top">
+      <span class="game-time">${game.time} CT</span>
+      <span class="pill soon">NBA CUP</span>
+    </div>
+    <div class="matchup">
+      <span class="team away"><span class="abbr">${game.away}</span></span>
+      <span class="at">@</span>
+      <span class="team"><span class="abbr">${game.home}</span></span>
+    </div>
+    <div class="game-line">四分之一决赛</div>
+  </div>`).join("");
 }
 
 /* ================= 渲染：控制台 ================= */
