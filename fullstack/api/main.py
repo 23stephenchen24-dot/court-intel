@@ -1,0 +1,78 @@
+import math
+from collections import defaultdict
+from typing import Annotated
+
+import pg8000.dbapi
+from fastapi import FastAPI, HTTPException, Path, Query
+
+from db import connect
+
+app = FastAPI(title="Court Intel API", version="0.1.0")
+MIN_SAMPLES = 5
+MODEL_VERSION = "recency-weighted-replay-v1"
+PLAYER_ID = Annotated[int, Path(gt=0, le=2_147_483_647)]
+
+
+def historical_distribution(history, minutes, pace):
+    masses = defaultdict(float)
+    for index, (points, _, _) in enumerate(history):
+        weight = 0.88 ** index
+        outcome = math.floor(points * minutes * (pace / 100) + 0.5)
+        masses[outcome] += weight
+    total_weight = math.fsum(masses.values())
+    return [
+        {"points": points, "probability": weight / total_weight}
+        for points, weight in sorted(masses.items())
+    ]
+
+
+@app.get("/api/replays/{player_id}")
+def get_replay(
+    player_id: PLAYER_ID,
+    minutes: Annotated[float | None, Query(ge=10, le=48)] = None,
+    pace: Annotated[float, Query(ge=85, le=115)] = 100,
+):
+    try:
+        with connect() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                """SELECT game_id, game_date, player_name, team, matchup, points
+                   FROM player_games WHERE player_id = %s
+                   ORDER BY game_date DESC, game_id DESC LIMIT 1""",
+                (player_id,),
+            )
+            target = cursor.fetchone()
+            if target is None:
+                raise HTTPException(404, "No imported games for this player")
+
+            cursor.execute(
+                """SELECT points, minutes, ingested_at FROM player_games
+                   WHERE player_id = %s AND game_date < %s
+                   ORDER BY game_date DESC, game_id DESC LIMIT 40""",
+                (player_id, target[1]),
+            )
+            history = cursor.fetchall()
+    except (pg8000.dbapi.Error, OSError):
+        raise HTTPException(503, "Historical game data is unavailable") from None
+
+    if len(history) < MIN_SAMPLES:
+        raise HTTPException(422, "Insufficient prior games for a probability estimate")
+
+    baseline_minutes = round(sum(row[1] for row in history[:10]) / len(history[:10]), 1)
+    scenario_minutes = baseline_minutes if minutes is None else minutes
+    distribution = historical_distribution(history, scenario_minutes / baseline_minutes, pace)
+    return {
+        "mode": "historical_replay",
+        "model": MODEL_VERSION,
+        "player": {"id": player_id, "name": target[2], "team": target[3]},
+        "game": {
+            "id": target[0], "date": target[1], "matchup": target[4],
+            "actual_points": target[5],
+        },
+        "source": "NBA Stats PlayerGameLogs",
+        "samples": len(history),
+        "data_updated_at": max(row[2] for row in history),
+        "baseline_minutes": baseline_minutes,
+        "scenario": {"minutes": scenario_minutes, "pace": pace},
+        "distribution": distribution,
+    }

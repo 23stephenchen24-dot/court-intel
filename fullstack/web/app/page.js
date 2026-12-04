@@ -1,0 +1,137 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+const playerId = 201939;
+const endpoint = "/api/replays/" + playerId;
+const percent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 1 });
+
+function Distribution({ bins, line }) {
+  const ceiling = Math.max(line + 2, ...bins.map(bin => bin.points + 2));
+  const peak = Math.max(...bins.map(bin => bin.probability));
+  const x = points => 28 + 580 * points / ceiling;
+  const width = Math.max(2, 460 / ceiling);
+  const ticks = Array.from({ length: 5 }, (_, index) => Math.round(index * ceiling / 4));
+
+  return <svg viewBox="0 0 640 200" role="img" aria-label="得分概率分布，绿色柱状区域超过目标线">
+    <line x1="28" y1="168" x2="608" y2="168" stroke="#45566e" />
+    {bins.map(bin => {
+      const height = 125 * bin.probability / peak;
+      return <rect key={bin.points} x={x(bin.points) - width / 2} y={168 - height}
+        width={width} height={height} rx="2" fill={bin.points > line ? "#65dfa4" : "#6688b4"}>
+        <title>{bin.points} 分 · {percent.format(bin.probability)}</title>
+      </rect>;
+    })}
+    <line x1={x(line)} x2={x(line)} y1="24" y2="168" stroke="#f4c776" strokeDasharray="5 4" />
+    <text x={x(line)} y="16" textAnchor="middle" fill="#f4c776">目标 {line}</text>
+    {ticks.map(value => <text key={value} x={x(value)} y="189" textAnchor="middle" fill="#b0bfd4">{value}</text>)}
+  </svg>;
+}
+
+export default function ProbabilityLab() {
+  const [baseline, setBaseline] = useState(null);
+  const [replay, setReplay] = useState(null);
+  const [line, setLine] = useState(25.5);
+  const [minutes, setMinutes] = useState(34);
+  const [pace, setPace] = useState(100);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadReplay(endpoint, controller.signal).then(data => {
+      setBaseline(data);
+      setReplay(data);
+      setMinutes(data.baseline_minutes);
+    }).catch(reason => {
+      if (reason.name !== "AbortError") setError("比赛记录暂不可用，请稍后重试。");
+    });
+    return () => controller.abort();
+  }, []);
+
+  async function applyScenario(event) {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({ minutes, pace });
+      setReplay(await loadReplay(endpoint + "?" + params));
+    } catch {
+      setError("未能更新模拟，图表仍显示上一次计算的结果。");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function resetScenario() {
+    setReplay(baseline);
+    setMinutes(baseline.baseline_minutes);
+    setPace(100);
+    setError("");
+  }
+
+  const chance = predicate => percent.format(replay.distribution.reduce(
+    (total, bin) => predicate(bin.points) ? total + bin.probability : total, 0
+  ));
+
+  return <div className="shell">
+    <header><strong>COURT <span>INTEL</span></strong><small>球员概率引擎</small></header>
+    <div className="layout">
+      <nav aria-label="概率实验室">
+        <a href="#lab" aria-current="page">概率实验室</a>
+        <a href="#scenario">情景模拟</a>
+        <a href="#source">数据来源</a>
+      </nav>
+      <main id="lab">
+        <h1>概率实验室</h1>
+        {error && <p role="alert" className="notice">{error}</p>}
+        {!replay && !error && <p role="status">正在加载 NBA 比赛记录…</p>}
+        {replay && <>
+          <section className="panel">
+            <p className="eyebrow">历史回放 · PTS</p>
+            <h2>{replay.player.name}</h2>
+            <p>{replay.game.date} · {replay.game.matchup}</p>
+            <label htmlFor="line">得分目标线 <strong>{line}</strong></label>
+            <input id="line" type="range" min="0" max="80" step="0.5"
+              value={line} onChange={event => setLine(Number(event.target.value))} />
+            <div className="metrics" aria-live="polite">
+              <div><span>超过目标线</span><strong>{chance(points => points > line)}</strong></div>
+              <div><span>低于目标线</span><strong>{chance(points => points < line)}</strong></div>
+              <div><span>恰好等于</span><strong>{chance(points => points === line)}</strong></div>
+            </div>
+          </section>
+          <section className="panel">
+            <h2>得分分布</h2>
+            <p>{replay.samples} 场赛前样本 · {replay.scenario.minutes} 分钟 · {replay.scenario.pace}% 相对节奏</p>
+            <Distribution bins={replay.distribution} line={line} />
+          </section>
+          <form className="panel" id="scenario" onSubmit={applyScenario}>
+            <h2>情景模拟</h2>
+            <label htmlFor="minutes">假设上场时间 <strong>{minutes} 分钟</strong></label>
+            <input id="minutes" type="range" min="10" max="48" step="0.1" value={minutes}
+              onChange={event => setMinutes(Number(event.target.value))} />
+            <label htmlFor="pace">假设相对节奏 <strong>{pace}%</strong></label>
+            <input id="pace" type="range" min="85" max="115" value={pace}
+              onChange={event => setPace(Number(event.target.value))} />
+            <div className="actions">
+              <button disabled={pending}>{pending ? "计算中…" : "应用情景"}</button>
+              <button type="button" disabled={pending} onClick={resetScenario}>重置</button>
+            </div>
+          </form>
+          <section className="panel" id="source">
+            <h2>数据与验证</h2>
+            <p>{replay.source} · 模型 {replay.model}</p>
+            <p>分布只用这场比赛之前的记录。该场实际得分为 {replay.game.actual_points} 分，供回放对照。</p>
+            <p>上场时间和节奏是模拟假设。当前结果尚未经过多场回测与概率校准。</p>
+          </section>
+        </>}
+      </main>
+    </div>
+  </div>;
+}
+
+async function loadReplay(url, signal) {
+  const response = await fetch(url, { signal, cache: "no-store" });
+  if (!response.ok) throw new Error("Replay unavailable");
+  return response.json();
+}
