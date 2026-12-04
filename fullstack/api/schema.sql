@@ -10,3 +10,6 @@ CREATE TABLE IF NOT EXISTS player_games (
     ingested_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (player_id, game_id)
 );
+
+CREATE INDEX IF NOT EXISTS player_games_replay_idx
+    ON player_games (player_id, game_date DESC, game_id DESC);
