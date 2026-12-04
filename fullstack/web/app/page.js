@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const playerId = 201939;
-const endpoint = "/api/replays/" + playerId;
+const defaultPlayerId = 201939;
 const percent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 1 });
 
 function Distribution({ bins, line }) {
@@ -28,7 +27,71 @@ function Distribution({ bins, line }) {
   </svg>;
 }
 
+function searchable(value) {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+}
+
 export default function ProbabilityLab() {
+  const [players, setPlayers] = useState(null);
+  const [playerId, setPlayerId] = useState(null);
+  const [query, setQuery] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadReplay("/api/players", controller.signal).then(directory => {
+      setPlayers(directory);
+      setPlayerId((directory.find(player => player.id === defaultPlayerId) ?? directory[0])?.id ?? null);
+    }).catch(reason => {
+      if (reason.name !== "AbortError") setError("球员名单暂不可用，请刷新重试。");
+    });
+    return () => controller.abort();
+  }, []);
+
+  const selected = players?.find(player => player.id === playerId);
+  const terms = searchable(query).split(/\s+/);
+  const matches = players?.filter(player => {
+    const label = searchable(player.name + " " + player.team);
+    return terms.every(term => label.includes(term));
+  });
+
+  return <div className="shell">
+    <header><strong>COURT <span>INTEL</span></strong><small>球员概率引擎</small></header>
+    <div className="layout">
+      <nav aria-label="概率实验室">
+        <a href="#lab" aria-current="page">概率实验室</a>
+        <a href="#scenario">情景模拟</a>
+        <a href="#source">数据来源</a>
+      </nav>
+      <main id="lab">
+        <h1>概率实验室</h1>
+        {error && <p role="alert" className="notice">{error}</p>}
+        {!players && !error && <p role="status">正在加载球员名单…</p>}
+        {players?.length === 0 && <p role="status">暂无已导入的球员数据。</p>}
+        {selected && <section className="panel player-picker">
+          <label htmlFor="player-search">搜索球员或球队</label>
+          <input id="player-search" type="search" placeholder="例如 Jokic 或 DEN"
+            value={query} onChange={event => setQuery(event.target.value)} />
+          <p role="status">{query.trim() ? `找到 ${matches.length} 名球员` : `已导入 ${players.length} 名球员`}</p>
+          {query.trim() && matches.length > 0 &&
+            <ul aria-label="搜索结果">
+              {matches.slice(0, 12).map(player => <li key={player.id}>
+                <button type="button" aria-pressed={player.id === playerId}
+                  onClick={() => setPlayerId(player.id)}>
+                  {player.name} · {player.team}
+                </button>
+              </li>)}
+            </ul>}
+          {query.trim() && matches.length > 12 && <p>显示前 12 名，请缩小搜索范围。</p>}
+        </section>}
+        {selected && <PlayerReplay key={selected.id} player={selected} />}
+      </main>
+    </div>
+  </div>;
+}
+
+function PlayerReplay({ player }) {
+  const endpoint = "/api/replays/" + player.id;
   const [baseline, setBaseline] = useState(null);
   const [replay, setReplay] = useState(null);
   const [line, setLine] = useState(25.5);
@@ -44,10 +107,12 @@ export default function ProbabilityLab() {
       setReplay(data);
       setMinutes(data.baseline_minutes);
     }).catch(reason => {
-      if (reason.name !== "AbortError") setError("比赛记录暂不可用，请稍后重试。");
+      if (reason.name !== "AbortError") {
+        setError(reason.status === 422 ? "该球员的赛前样本不足，暂无概率估计。" : "比赛记录暂不可用，请稍后重试。");
+      }
     });
     return () => controller.abort();
-  }, []);
+  }, [endpoint]);
 
   async function applyScenario(event) {
     event.preventDefault();
@@ -74,16 +139,8 @@ export default function ProbabilityLab() {
     (total, bin) => predicate(bin.points) ? total + bin.probability : total, 0
   ));
 
-  return <div className="shell">
-    <header><strong>COURT <span>INTEL</span></strong><small>球员概率引擎</small></header>
-    <div className="layout">
-      <nav aria-label="概率实验室">
-        <a href="#lab" aria-current="page">概率实验室</a>
-        <a href="#scenario">情景模拟</a>
-        <a href="#source">数据来源</a>
-      </nav>
-      <main id="lab">
-        <h1>概率实验室</h1>
+  return <>
+        {!replay && <h2>{player.name} · {player.team}</h2>}
         {error && <p role="alert" className="notice">{error}</p>}
         {!replay && !error && <p role="status">正在加载 NBA 比赛记录…</p>}
         {replay && <>
@@ -125,13 +182,15 @@ export default function ProbabilityLab() {
             <p>上场时间和节奏是模拟假设。当前结果尚未经过多场回测与概率校准。</p>
           </section>
         </>}
-      </main>
-    </div>
-  </div>;
+  </>;
 }
 
 async function loadReplay(url, signal) {
   const response = await fetch(url, { signal, cache: "no-store" });
-  if (!response.ok) throw new Error("Replay unavailable");
+  if (!response.ok) {
+    const error = new Error("NBA data unavailable");
+    error.status = response.status;
+    throw error;
+  }
   return response.json();
 }

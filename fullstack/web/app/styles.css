@@ -40,3 +40,7 @@ button:disabled { opacity: .6; cursor: wait; }
   header { padding-inline: 1rem; }
   .metrics div { padding: .45rem; }
 }
+.player-picker label { margin-top: 0; }
+.player-picker input { display: block; width: 100%; max-width: 32rem; padding: .65rem .8rem; margin: .5rem 0 .75rem; background: #0d1521; color: inherit; border: 1px solid var(--border); border-radius: .4rem; font: inherit; }
+.player-picker ul { display: flex; flex-wrap: wrap; gap: .45rem; list-style: none; padding: 0; }
+.player-picker button[aria-pressed=true] { border-color: var(--accent); }

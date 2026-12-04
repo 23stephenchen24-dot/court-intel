@@ -26,6 +26,28 @@ def historical_distribution(history, minutes, pace):
     ]
 
 
+@app.get("/api/players")
+def list_players():
+    try:
+        with connect() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                """SELECT player_id, player_name, team
+                   FROM (
+                       SELECT DISTINCT ON (player_id) player_id, player_name, team
+                       FROM player_games
+                       ORDER BY player_id, game_date DESC, game_id DESC
+                   ) AS latest
+                   ORDER BY player_name, player_id"""
+            )
+            return [
+                {"id": player_id, "name": name, "team": team}
+                for player_id, name, team in cursor.fetchall()
+            ]
+    except (pg8000.dbapi.Error, OSError):
+        raise HTTPException(503, "Player directory is unavailable") from None
+
+
 @app.get("/api/replays/{player_id}")
 def get_replay(
     player_id: PLAYER_ID,
