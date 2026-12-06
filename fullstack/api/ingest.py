@@ -25,12 +25,7 @@ def fetch_games(player_id, season):
             time.sleep(2)
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Import NBA regular season player games.")
-    parser.add_argument("--player-id", type=int, help="Limit the import to one NBA player ID")
-    parser.add_argument("--season", default="2025-26")
-    args = parser.parse_args()
-    frame = fetch_games(args.player_id, args.season)
+def normalize_games(frame, requested_player_id=None):
     rows = []
     for game in frame.itertuples(index=False):
         minutes = float(game.MIN)
@@ -38,17 +33,34 @@ def main():
             raise ValueError("Invalid NBA minutes value")
         if minutes == 0:
             continue
-        player_id = int(game.PLAYER_ID)
-        if (player_id <= 0 or (args.player_id is not None and player_id != args.player_id)
-                or not str(game.GAME_ID).isdigit()):
+        player_id = float(game.PLAYER_ID)
+        game_id = str(game.GAME_ID)
+        if (not player_id.is_integer() or player_id <= 0
+                or (requested_player_id is not None and player_id != requested_player_id)
+                or len(game_id) != 10 or not game_id.isascii() or not game_id.isdigit()):
             raise ValueError("NBA returned an unexpected player or game ID")
+        fields = (game.PLAYER_NAME, game.TEAM_ABBREVIATION, game.MATCHUP)
+        if any(not isinstance(value, str) or not value.strip() for value in fields):
+            raise ValueError("NBA returned a blank name, team, or matchup")
+        points = float(game.PTS)
+        if not points.is_integer() or points < 0:
+            raise ValueError("NBA returned a non-integer or negative points value")
         rows.append((
-            player_id, str(game.GAME_ID), date.fromisoformat(game.GAME_DATE[:10]),
-            game.PLAYER_NAME, game.TEAM_ABBREVIATION, game.MATCHUP,
-            int(game.PTS), minutes,
+            int(player_id), game_id, date.fromisoformat(game.GAME_DATE[:10]),
+            *(value.strip() for value in fields), int(points), minutes,
         ))
     if not rows or len({row[:2] for row in rows}) != len(rows):
         raise ValueError("NBA logs are empty or contain duplicate player/game records")
+    return rows
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Import NBA regular season player games.")
+    parser.add_argument("--player-id", type=int, help="Limit the import to one NBA player ID")
+    parser.add_argument("--season", default="2025-26")
+    args = parser.parse_args()
+    frame = fetch_games(args.player_id, args.season)
+    rows = normalize_games(frame, args.player_id)
 
     with connect() as connection:
         cursor = connection.cursor()
@@ -70,7 +82,6 @@ def main():
             )
     player_count = len({row[0] for row in rows})
     print(f"Imported {len(rows)} NBA player-game rows for {player_count} players ({args.season})")
-
 
 
 if __name__ == "__main__":

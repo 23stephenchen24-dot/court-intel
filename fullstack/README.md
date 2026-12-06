@@ -29,3 +29,7 @@ python3 -m venv .venv
 赛前预计出场状态目前通过 `python api/verify_player.py --game-id GAME_ID --player-id PLAYER_ID --team SAS --status expected --source NBA_URL` 手动记录。使用对应比赛的 NBA 官方来源，预测以实际出场为前提。
 
 运行 `python api/backtest.py --start 2026-10-01 --through 2026-12-03` 生成本机得分回测。报告使用最近最多 40 场、至少 5 场此前实际出场的记录，每条目标线按赛前样本场均得分向下取整后加 0.5。两种模型使用相同的样本和目标线，等权基准给每场同样权重。计算对数损失时将实际结果的预测概率下限设为 0.000001，避免取零的对数。报告中的校准图用于诊断。加上 `--calibrate-through 2026-11-11` 可将同一回测窗口分成两个阶段，在前段拟合单调校准映射，再用后段比赛分别计算调整前后的误差。校准实验只评估基于赛前场均得分设定的目标线。页面上的概率计算器使用原始分布。
+
+## 数据回归测试
+
+在 `fullstack` 目录运行 `PYTHONPATH=api .venv/bin/python -m unittest discover -s api/tests`。使用少量测试样例检查逐场记录、空赛程和回测时间切分，无需数据库或网络。实际数据验证请另外执行导入、赛程同步和回测命令。

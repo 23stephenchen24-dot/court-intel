@@ -1,0 +1,65 @@
+import unittest
+from datetime import date
+
+import pandas as pd
+
+from backtest import evaluate, evaluate_calibration
+from ingest import normalize_games
+from schedule import normalize_schedule
+
+
+class GameLogTests(unittest.TestCase):
+    def setUp(self):
+        self.row = {
+            "PLAYER_ID": 7, "GAME_ID": "0022600001", "GAME_DATE": "2026-11-01T00:00:00",
+            "PLAYER_NAME": "Test Player", "TEAM_ABBREVIATION": "SAS",
+            "MATCHUP": "SAS @ DAL", "PTS": 0, "MIN": 4.5,
+        }
+
+    def test_zero_points_is_a_valid_result(self):
+        self.assertEqual(normalize_games(pd.DataFrame([self.row]))[0][-2:], (0, 4.5))
+
+    def test_rejects_duplicate_player_game(self):
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            normalize_games(pd.DataFrame([self.row, self.row]))
+
+    def test_rejects_fractional_points_and_blank_team(self):
+        for invalid in ({"PTS": 1.5}, {"TEAM_ABBREVIATION": " "}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                normalize_games(pd.DataFrame([{**self.row, **invalid}]))
+
+
+class ScheduleTests(unittest.TestCase):
+    def test_verified_empty_schedule(self):
+        day = date(2026, 8, 15)
+        board = {"gameDate": day.isoformat(), "leagueId": "00", "games": []}
+        self.assertEqual(normalize_schedule(board, day), [])
+        with self.assertRaisesRegex(ValueError, "different league or date"):
+            normalize_schedule(board, date(2026, 8, 16))
+
+
+class BacktestTests(unittest.TestCase):
+    def test_same_day_results_do_not_change_the_predictions(self):
+        day = date(2026, 11, 6)
+        prior = [(7, date(2026, 11, i), i) for i in range(1, 6)]
+        low = evaluate(prior + [(7, day, 0)] * 2, day, day)
+        high = evaluate(prior + [(7, day, 90)] * 2, day, day)
+        for model in ("model", "baseline"):
+            low_bin, high_bin = low[model]["bins"][0], high[model]["bins"][0]
+            self.assertEqual(low_bin["count"], 2)
+            self.assertEqual(low_bin["mean_probability"], high_bin["mean_probability"])
+            self.assertEqual((low_bin["observed_rate"], high_bin["observed_rate"]), (0, 1))
+
+    def test_calibration_is_independent_of_held_out_outcomes(self):
+        start = date(2026, 11, 1)
+        split = date(2026, 11, 2)
+        day = date(2026, 11, 3)
+        fit = [(0.25, 0), (0.75, 1)] * 60
+        low = evaluate_calibration(start, split, fit, [(day, 7, 0.5, 0)] * 100)
+        high = evaluate_calibration(start, split, fit, [(day, 7, 0.5, 1)] * 100)
+        self.assertEqual(low["adjusted"]["bins"][0]["mean_probability"],
+                         high["adjusted"]["bins"][0]["mean_probability"])
+
+
+if __name__ == "__main__":
+    unittest.main()
