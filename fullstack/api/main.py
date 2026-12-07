@@ -9,7 +9,7 @@ from requests.exceptions import RequestException
 from fastapi import FastAPI, HTTPException, Path, Query
 
 from db import connect
-from model import MAX_SAMPLES, MIN_SAMPLES, MODEL_VERSION, historical_distribution
+from model import MAX_SAMPLES, MIN_SAMPLES, MODEL_VERSION, RECENCY_DECAY, historical_distribution
 from schedule import sync_schedule, today
 
 app = FastAPI(title="Court Intel API", version="0.1.0")
@@ -183,6 +183,8 @@ def get_board_probabilities(
         }
         board[key] = {
             "status": status,
+            "recency_decay": RECENCY_DECAY,
+            "sample_counts": {metric: len(scores) for metric, scores in values.items() if len(scores) >= MIN_SAMPLES},
             "distributions": {metric: historical_distribution(scores) for metric, scores in values.items()
                               if len(scores) >= MIN_SAMPLES},
         }
@@ -265,6 +267,7 @@ def predict(history, minutes, pace):
     return {
         "source": "NBA Stats PlayerGameLogs",
         "samples": len(history),
+        "recency_decay": RECENCY_DECAY,
         "data_updated_at": max(row[2] for row in history),
         "baseline_minutes": baseline_minutes,
         "scenario": {"minutes": scenario_minutes, "pace": pace},

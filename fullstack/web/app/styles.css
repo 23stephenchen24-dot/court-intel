@@ -134,3 +134,8 @@ nav svg { width: 1.05rem; height: 1.05rem; flex: 0 0 auto; fill: none; stroke: c
 .market-chances > span:first-child strong { color: #a4dfca; }
 .market-chances > span:nth-child(2) strong { color: #edc0c4; }
 .market-player .market-status { grid-column: 1 / -1; text-align: left; color: var(--muted); font-size: .66rem; }
+.probability-method { margin-top: .9rem; padding-top: .7rem; border-top: 1px solid var(--border); }
+.probability-method summary { cursor: pointer; font-weight: 700; }
+.probability-method ol { padding-inline-start: 1.25rem; color: var(--muted); line-height: 1.55; }
+.probability-method li + li { margin-top: .3rem; }
+.probability-method p { margin-bottom: 0; }

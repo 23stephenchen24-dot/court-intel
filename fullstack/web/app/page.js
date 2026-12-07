@@ -6,7 +6,6 @@ import Accuracy from "./accuracy";
 import PlayerHistory from "./history";
 import { metrics } from "./metrics";
 import { marketChances, marketThreshold } from "./market-slate";
-import MarketChances from "./market-chances";
 
 const defaultPlayerId = 201939;
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
@@ -201,6 +200,26 @@ export default function ProbabilityLab() {
   </div>;
 }
 
+function ProbabilityMethod({ samples, decay, line, marketLine, scenario }) {
+  return <details className="probability-method">
+    <summary>How this percentage is calculated</summary>
+    <ol>
+      <li>Use {samples} actual player games from before the selected matchup.</li>
+      <li>Count the most recent game with weight 1. Each older game gets {percent.format(decay)}{" "}
+        of the previous game’s weight.</li>
+      {scenario && <li>For a what-if scenario, first scale each result by the selected minutes
+        and pace relative to the baseline, then round to a whole number.</li>}
+      <li>{marketLine?.endsWith("+")
+        ? `A published line of ${marketLine} means at least ${Number(marketLine.slice(0, -1))}. The equivalent threshold is ${line}.`
+        : `UP counts results above ${line}. DOWN counts results below it. An exact match is a push.`}</li>
+      <li>Divide the weight of the qualifying games by the total weight, then multiply by 100.
+        DOWN and PUSH are calculated the same way for their respective outcomes.</li>
+    </ol>
+    <p>These estimates assume the player appears. The model uses prior game logs,
+      with no opponent-defense adjustment or probability calibration.</p>
+  </details>;
+}
+
 function PlayerReplay({ player, selectedGame, metric, marketLine }) {
   const definition = metrics[metric];
   const endpoint = selectedGame
@@ -294,10 +313,16 @@ function PlayerReplay({ player, selectedGame, metric, marketLine }) {
           <a href={error.source_url}>View NBA report</a> ·{" "}
           <time dateTime={error.verified_at}>{new Date(error.verified_at).toLocaleString("en-US", { timeZone: "America/Chicago" })} CT</time>
         </>}</p>}
-        {conditional && <section className="panel">
-          <h2>Model scenario if active</h2>
-          <MarketChances chances={conditional} />
-          <p>Uses the published line and prior game logs. Availability is separate from this estimate.</p>
+        {conditional && <section className="panel forecast-card">
+          <p className="eyebrow">Model scenario · If active</p>
+          <h2>{metric} {marketLine}</h2>
+          <div className="metrics" aria-label="Published-line probabilities">
+            <div><span>UP</span><strong>{percent.format(conditional.up)}</strong></div>
+            <div><span>DOWN</span><strong>{percent.format(conditional.down)}</strong></div>
+            <div><span>PUSH</span><strong>{percent.format(conditional.push)}</strong></div>
+          </div>
+          <ProbabilityMethod samples={selectedGame.projection.sample_counts[metric]}
+            decay={selectedGame.projection.recency_decay} line={marketThreshold(marketLine)} marketLine={marketLine} />
         </section>}
         {!replay && !error && <p role="status">Loading NBA game logs…</p>}
         {replay && <>
@@ -311,10 +336,13 @@ function PlayerReplay({ player, selectedGame, metric, marketLine }) {
             <input id="line" type="range" min="0" max={definition.max} step="0.5"
               value={line} onChange={event => setLine(Number(event.target.value))} />
             <div className="metrics" aria-live="polite">
-              <div><span>Above threshold</span><strong>{chance(points => points > line)}</strong></div>
-              <div><span>Below threshold</span><strong>{chance(points => points < line)}</strong></div>
-              <div><span>Exactly equal</span><strong>{chance(points => points === line)}</strong></div>
+              <div><span>UP · Above threshold</span><strong>{chance(points => points > line)}</strong></div>
+              <div><span>DOWN · Below threshold</span><strong>{chance(points => points < line)}</strong></div>
+              <div><span>PUSH · Exactly equal</span><strong>{chance(points => points === line)}</strong></div>
             </div>
+            <ProbabilityMethod samples={replay.samples} decay={replay.recency_decay} line={line}
+              marketLine={marketLine && line === marketThreshold(marketLine) ? marketLine : undefined}
+              scenario={replay.scenario.minutes !== replay.baseline_minutes || replay.scenario.pace !== 100} />
           </section>
           <section className="panel">
             <h2>{definition.label} distribution</h2>
