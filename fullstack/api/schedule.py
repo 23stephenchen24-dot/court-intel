@@ -41,11 +41,17 @@ def normalize_schedule(board, slate_date):
         tipoff = datetime.fromisoformat(game["gameTimeUTC"])
         away = game["awayTeam"]["teamTricode"]
         home = game["homeTeam"]["teamTricode"]
-        if (not game_id.isascii() or not game_id.isdigit()
-                or tipoff.utcoffset() is None or not away or not home or away == home):
+        status = int(game["gameStatus"])
+        status_text = game["gameStatusText"]
+        undecided_cup = status == 1 and game.get("gameLabel") == "Emirates NBA Cup" and (not away or not home)
+        if not game_id.isascii() or not game_id.isdigit() or tipoff.utcoffset() is None:
+            raise ValueError("NBA returned an invalid game identifier or time")
+        if undecided_cup:
+            away, home = away or "TBD", home or "TBD"
+            status_text = "NBA Cup · Teams TBD"
+        elif not away or not home or away == home:
             raise ValueError("NBA returned an invalid matchup")
-        rows.append((slate_date, game_id, tipoff, away, home,
-                     int(game["gameStatus"]), game["gameStatusText"]))
+        rows.append((slate_date, game_id, tipoff, away, home, status, status_text))
     if len({row[1] for row in rows}) != len(rows):
         raise ValueError("NBA returned duplicate games")
     return rows

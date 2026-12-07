@@ -39,6 +39,19 @@ class ScheduleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "different league or date"):
             normalize_schedule(board, date(2026, 8, 16))
 
+    def test_nba_cup_game_can_be_scheduled_before_teams_are_known(self):
+        day = date(2026, 12, 11)
+        game = {
+            "gameId": "0062600001", "gameTimeUTC": "2026-12-12T01:00:00Z", "gameStatus": 1,
+            "gameStatusText": "8:00 pm ET", "gameLabel": "Emirates NBA Cup",
+            "awayTeam": {"teamTricode": ""}, "homeTeam": {"teamTricode": ""},
+        }
+        board = {"gameDate": day.isoformat(), "leagueId": "00", "games": [game]}
+        self.assertEqual(normalize_schedule(board, day)[0][3:], ("TBD", "TBD", 1, "NBA Cup · Teams TBD"))
+        game["gameLabel"] = ""
+        with self.assertRaisesRegex(ValueError, "invalid matchup"):
+            normalize_schedule(board, day)
+
     def test_missing_today_is_synced_and_empty_result_is_cached(self):
         day = date(2026, 12, 7)
         empty_slate = [("synced", None, None, None, None, None, None)]

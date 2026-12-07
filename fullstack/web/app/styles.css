@@ -139,3 +139,11 @@ nav svg { width: 1.05rem; height: 1.05rem; flex: 0 0 auto; fill: none; stroke: c
 .probability-method ol { padding-inline-start: 1.25rem; color: var(--muted); line-height: 1.55; }
 .probability-method li + li { margin-top: .3rem; }
 .probability-method p { margin-bottom: 0; }
+.history-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.upcoming-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .55rem; }
+.upcoming-grid section { padding: .6rem; border: 1px solid var(--border); border-radius: .55rem; }
+.upcoming-grid h3 { margin: 0 0 .5rem; }
+.upcoming-grid h3 button { padding: .32rem .55rem; font-size: .83rem; }
+.upcoming-grid ul { padding: 0; margin: 0; list-style: none; }
+.upcoming-grid li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem .6rem; font-size: .83rem; padding: .3rem 0; border-bottom: 1px solid var(--border); }
+.upcoming-grid time { white-space: nowrap; color: var(--muted); }

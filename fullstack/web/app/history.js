@@ -24,6 +24,7 @@ export default function PlayerHistory({ player, threshold, before, metric = "PTS
     return () => controller.abort();
   }, [player.id, before, metric]);
 
+  const average = games?.length ? games.reduce((sum, game) => sum + game.value, 0) / games.length : null;
   const ceiling = Math.max(1, line, ...(games ?? []).map(game => game.value));
   return <section className="panel history-panel">
     <h2>{player.name} · {metric} game log</h2>
@@ -36,7 +37,8 @@ export default function PlayerHistory({ player, threshold, before, metric = "PTS
           onChange={event => setReferenceLine(Math.max(0, Math.min(definition.max, Number(event.target.value))))} />
       </label>}
       <p>Historical results above {line} ({metric})</p>
-      <div className="metrics">
+      <div className="metrics history-metrics">
+        <div><span>Average {metric} · {games.length} games</span><strong>{average.toFixed(1)}</strong></div>
         {[5, 10].map(count => {
           const sample = games.slice(0, count);
           return <div key={count}><span>Last {sample.length} games</span>

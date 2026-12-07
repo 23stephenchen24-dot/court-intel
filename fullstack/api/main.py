@@ -1,6 +1,6 @@
 import json
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from threading import Lock
 from typing import Annotated, Literal
 
@@ -39,6 +39,7 @@ def get_points_backtest():
     return {**json.loads(row[0]), "generated_at": row[1]}
 
 
+SCHEDULE_LOOKAHEAD_DAYS = 5
 schedule_sync_lock = Lock()
 
 
@@ -57,18 +58,30 @@ def read_schedule(slate_date):
         return cursor.fetchall()
 
 
+def needs_schedule_sync(rows):
+    if not rows:
+        return True
+    return any("TBD" in row[3:5] for row in rows) and (
+        datetime.now(timezone.utc) - rows[0][0] >= timedelta(minutes=30)
+    )
+
+
 @app.get("/api/schedule")
 def get_schedule(day: date | None = None):
     current_day = today()
     slate_date = current_day if day is None else day
     try:
         rows = read_schedule(slate_date)
-        if not rows and slate_date == current_day:
+        if current_day <= slate_date <= current_day + timedelta(days=SCHEDULE_LOOKAHEAD_DAYS) and needs_schedule_sync(rows):
             with schedule_sync_lock:
                 rows = read_schedule(slate_date)
-                if not rows:
-                    sync_schedule(slate_date)
-                    rows = read_schedule(slate_date)
+                if needs_schedule_sync(rows):
+                    try:
+                        sync_schedule(slate_date)
+                        rows = read_schedule(slate_date)
+                    except (pg8000.dbapi.Error, OSError, RequestException, ValueError, KeyError, TypeError):
+                        if not rows:
+                            raise
     except (pg8000.dbapi.Error, OSError, RequestException, ValueError, KeyError, TypeError):
         raise HTTPException(503, "Schedule data is unavailable") from None
 

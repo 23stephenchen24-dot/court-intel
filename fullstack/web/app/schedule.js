@@ -39,6 +39,49 @@ function Sparkline({ points }) {
   </svg>;
 }
 
+function shiftDate(day, offset) {
+  const date = new Date(day + "T12:00:00Z");
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date;
+}
+
+function UpcomingGames({ anchor, onSelectDay }) {
+  const [days, setDays] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([1, 2, 3, 4, 5].map(async offset => {
+      const date = shiftDate(anchor, offset).toISOString().slice(0, 10);
+      try {
+        const response = await fetch("/api/schedule?" + new URLSearchParams({ day: date }), {
+          signal: controller.signal, cache: "no-store",
+        });
+        if (response.ok) return await response.json();
+      } catch {
+        // A failed day is distinct from a verified date with no games.
+      }
+      return { date, synced_at: null, games: [] };
+    })).then(results => {
+      if (!controller.signal.aborted) setDays(results);
+    });
+    return () => controller.abort();
+  }, [anchor]);
+
+  return <section className="panel" aria-label="Upcoming five days">
+    <h2>Next 5 days</h2>
+    {!days ? <p role="status">Loading upcoming games…</p> :
+      <div className="upcoming-grid">{days.map(day => <section key={day.date}>
+        <h3><button type="button" onClick={() => onSelectDay(day.date)}>
+          {chipDate.format(new Date(day.date + "T12:00:00Z"))}
+        </button></h3>
+        {!day.synced_at ? <p>Schedule unavailable.</p> : day.games.length === 0 ? <p>No games.</p> :
+          <ul>{day.games.map(game => <li key={game.id}>
+            <span>{game.status_text === "NBA Cup · Teams TBD" ? game.status_text : `${game.away} @ ${game.home}`}</span>
+            <time dateTime={game.tipoff}>{tipoffTime.format(new Date(game.tipoff))} CT</time>
+          </li>)}</ul>}
+      </section>)}</div>}
+  </section>;
+}
+
 export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }) {
   const [day, setDay] = useState("");
   const [anchor, setAnchor] = useState("");
@@ -120,9 +163,8 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
     setDay(requested);
   }
 
-  const dates = anchor ? [-2, -1, 0, 1, 2].map(offset => {
-    const stamp = new Date(anchor + "T12:00:00Z");
-    stamp.setUTCDate(stamp.getUTCDate() + offset);
+  const dates = anchor ? [-2, -1, 0, 1, 2, 3, 4, 5].map(offset => {
+    const stamp = shiftDate(anchor, offset);
     return { value: stamp.toISOString().slice(0, 10), label: offset === 0 ? "Today" : chipDate.format(stamp), full: chipDate.format(stamp) };
   }) : [];
   const kpis = [
@@ -187,5 +229,6 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
         {slate.date === marketSlate.date && <> · <a href={marketSlate.url}>{marketSlate.source} snapshot</a> · UP/DOWN are model estimates if the player appears · Sparklines show recent points</>}
       </p>
     </>}
+    {heading === "Matchups" && anchor && <UpcomingGames key={anchor} anchor={anchor} onSelectDay={selectDay} />}
   </section>;
 }
