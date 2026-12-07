@@ -3,9 +3,23 @@
 import { useEffect, useState } from "react";
 import Schedule from "./schedule";
 import Accuracy from "./accuracy";
+import PlayerHistory from "./history";
 
 const defaultPlayerId = 201939;
 const percent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 1 });
+
+const sections = [
+  ["daily", "每日预测"], ["lab", "概率实验室"], ["schedule", "比赛对阵"],
+  ["history", "球员历史"], ["accuracy", "模型表现"], ["watchlist", "关注列表"],
+];
+const featuredIds = [201939, 203999, 1629029, 1641705, 1630162, 1628983];
+const watchKey = "court-intel-watchlist";
+
+function activeSection() {
+  const hash = window.location.hash.slice(1);
+  if (hash === "scenario" || hash === "source") return "lab";
+  return sections.some(([id]) => id === hash) ? hash : "daily";
+}
 
 function Distribution({ bins, line }) {
   const ceiling = Math.max(line + 2, ...bins.map(bin => bin.points + 2));
@@ -34,6 +48,9 @@ function searchable(value) {
 }
 
 export default function ProbabilityLab() {
+  const [section, setSection] = useState("daily");
+  const [saved, setSaved] = useState([]);
+  const [storageError, setStorageError] = useState(false);
   const [players, setPlayers] = useState(null);
   const [selectedGame, setSelectedGame] = useState(null);
   const [playerId, setPlayerId] = useState(null);
@@ -51,6 +68,48 @@ export default function ProbabilityLab() {
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    const sync = () => setSection(activeSection());
+    sync();
+    window.addEventListener("hashchange", sync);
+    try {
+      const stored = JSON.parse(localStorage.getItem(watchKey) ?? "[]");
+      if (Array.isArray(stored)) setSaved([...new Set(stored.filter(Number.isSafeInteger))]);
+    } catch {
+      setStorageError(true);
+    }
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+
+  function navigate(id) {
+    setSection(id);
+    window.location.hash = id;
+  }
+
+  function toggleSaved(id) {
+    const next = saved.includes(id) ? saved.filter(player => player !== id) : [...saved, id];
+    setSaved(next);
+    try {
+      localStorage.setItem(watchKey, JSON.stringify(next));
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }
+
+  function openGame(game) {
+    setSelectedGame(game);
+    if (game) navigate("lab");
+  }
+
+  function openPlayer(id) {
+    setPlayerId(id);
+    if (section === "daily" || section === "watchlist") {
+      setSelectedGame(null);
+      navigate("lab");
+    }
+  }
+
   const selected = players?.find(player => player.id === playerId);
   const terms = searchable(query).split(/\s+/);
   const matches = players?.filter(player => {
@@ -58,45 +117,61 @@ export default function ProbabilityLab() {
     return terms.every(term => label.includes(term));
   });
 
+  const featured = featuredIds.map(id => players?.find(player => player.id === id)).filter(Boolean);
+  const watchlist = players?.filter(player => saved.includes(player.id)) ?? [];
+  const showsPicker = ["daily", "lab", "history"].includes(section);
+  const visiblePlayers = query.trim() ? matches?.slice(0, 12) : section === "daily" ? featured : [];
+
   return <div className="shell">
     <header><strong>COURT <span>INTEL</span></strong><small>球员概率引擎</small></header>
     <div className="layout">
-      <nav aria-label="概率实验室">
-        <a href="#schedule">NBA 赛程</a>
-        <a href="#lab" aria-current="page">概率实验室</a>
-        <a href="#scenario">情景模拟</a>
-        <a href="#source">数据来源</a>
-        <a href="#accuracy">模型表现</a>
+      <nav aria-label="网站导航">
+        {sections.map(([id, label]) => <a key={id} href={"#" + id}
+          aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>{label}</a>)}
       </nav>
-      <main id="lab">
-        <Schedule selectedGame={selectedGame} onSelectGame={setSelectedGame} />
-        <h1>概率实验室</h1>
-        {selectedGame && <p>
+      <main>
+        {section !== "schedule" && <h1 id={section === "accuracy" ? undefined : section}>{sections.find(([id]) => id === section)[1]}</h1>}
+        {section === "daily" && <div className="overview-grid">
+          <div className="panel"><small>已导入球员</small><strong>{players?.length ?? "—"}</strong></div>
+          <div className="panel"><small>预测指标</small><strong>PTS 得分</strong></div>
+          <div className="panel"><small>关注球员</small><strong>{saved.length}</strong></div>
+        </div>}
+        {["daily", "schedule"].includes(section) &&
+          <Schedule selectedGame={selectedGame} onSelectGame={openGame} />}
+        {section === "lab" && selectedGame && <p>
           赛前场次：{selectedGame.away} @ {selectedGame.home}{" "}
           <button type="button" onClick={() => setSelectedGame(null)}>返回历史回放</button>
         </p>}
-        {error && <p role="alert" className="notice">{error}</p>}
-        {!players && !error && <p role="status">正在加载球员名单…</p>}
-        {players?.length === 0 && <p role="status">暂无已导入的球员数据。</p>}
-        {selected && <section className="panel player-picker">
+        {(showsPicker || section === "watchlist") && error && <p role="alert" className="notice">{error}</p>}
+        {showsPicker && !players && !error && <p role="status">正在加载球员名单…</p>}
+        {showsPicker && players?.length === 0 && <p role="status">暂无已导入的球员数据。</p>}
+        {showsPicker && selected && <section className="panel player-picker">
           <label htmlFor="player-search">搜索球员或球队</label>
           <input id="player-search" type="search" placeholder="例如 Jokic 或 DEN"
             value={query} onChange={event => setQuery(event.target.value)} />
-          <p role="status">{query.trim() ? `找到 ${matches.length} 名球员` : `已导入 ${players.length} 名球员`}</p>
-          {query.trim() && matches.length > 0 &&
-            <ul aria-label="搜索结果">
-              {matches.slice(0, 12).map(player => <li key={player.id}>
-                <button type="button" aria-pressed={player.id === playerId}
-                  onClick={() => setPlayerId(player.id)}>
-                  {player.name} · {player.team}
-                </button>
-              </li>)}
-            </ul>}
+          <p role="status">{query.trim() ? `找到 ${matches.length} 名球员` : section === "daily" ? "常用球员" : `当前球员：${selected.name} · ${selected.team}`}</p>
+          {visiblePlayers.length > 0 && <ul aria-label="球员列表">
+            {visiblePlayers.map(player => <li key={player.id}>
+              <button type="button" onClick={() => openPlayer(player.id)}>{player.name} · {player.team}</button>
+            </li>)}
+          </ul>}
           {query.trim() && matches.length > 12 && <p>显示前 12 名，请缩小搜索范围。</p>}
+          {section === "lab" && <button type="button" aria-pressed={saved.includes(selected.id)}
+            onClick={() => toggleSaved(selected.id)}>{saved.includes(selected.id) ? "已关注 · 取消关注" : "关注此球员"}</button>}
         </section>}
-        {selected && <PlayerReplay key={(selectedGame?.id ?? "replay") + ":" + selected.id}
+        {storageError && ["lab", "watchlist"].includes(section) && <p role="status">浏览器存储不可用，关注列表只保留到本页关闭。</p>}
+        {section === "lab" && selected && <PlayerReplay key={(selectedGame?.id ?? "replay") + ":" + selected.id}
           player={selected} selectedGame={selectedGame} />}
-        <Accuracy />
+        {section === "history" && selected && <PlayerHistory key={selected.id} player={selected} />}
+        {section === "accuracy" && <Accuracy />}
+        {section === "watchlist" && <section className="panel">
+          {watchlist.length === 0 ? <p>关注列表为空。到概率实验室选择球员并点击「关注此球员」。</p>
+            : <ul className="schedule-list">{watchlist.map(player => <li key={player.id}>
+              <strong>{player.name} · {player.team}</strong>
+              <button type="button" onClick={() => openPlayer(player.id)}>查看概率</button>
+              <button type="button" onClick={() => toggleSaved(player.id)}>移除关注</button>
+            </li>)}</ul>}
+        </section>}
       </main>
     </div>
   </div>;

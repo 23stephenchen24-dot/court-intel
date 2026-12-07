@@ -86,6 +86,25 @@ def list_players():
         raise HTTPException(503, "Player directory is unavailable") from None
 
 
+@app.get("/api/players/{player_id}/history")
+def get_player_history(player_id: PLAYER_ID):
+    try:
+        with connect() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                """SELECT game_id, game_date, matchup, points, minutes
+                   FROM player_games WHERE player_id = %s
+                   ORDER BY game_date DESC, game_id DESC LIMIT 10""",
+                (player_id,),
+            )
+            return [
+                {"id": game_id, "date": day, "matchup": matchup, "points": points, "minutes": minutes}
+                for game_id, day, matchup, points, minutes in cursor.fetchall()
+            ]
+    except (pg8000.dbapi.Error, OSError):
+        raise HTTPException(503, "Player history is unavailable") from None
+
+
 @app.get("/api/replays/{player_id}")
 def get_replay(
     player_id: PLAYER_ID,

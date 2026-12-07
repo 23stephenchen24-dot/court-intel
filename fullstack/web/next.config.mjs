@@ -6,6 +6,7 @@ export default {
       { source: "/api/backtests/points", destination: backend + "/api/backtests/points" },
       { source: "/api/games/:gameId/forecasts/:playerId", destination: backend + "/api/games/:gameId/forecasts/:playerId" },
       { source: "/api/schedule", destination: backend + "/api/schedule" },
+      { source: "/api/players/:playerId/history", destination: backend + "/api/players/:playerId/history" },
       { source: "/api/players", destination: backend + "/api/players" },
       { source: "/api/replays/:playerId", destination: backend + "/api/replays/:playerId" },
     ];

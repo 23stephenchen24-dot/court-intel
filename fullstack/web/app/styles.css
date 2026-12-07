@@ -63,3 +63,14 @@ button:disabled { opacity: .6; cursor: wait; }
 .calibration-chart { max-height: 330px; }
 
 .calibration-experiment { border-top: 1px solid var(--border); margin-top: 1.3rem; padding-top: 1rem; }
+nav a + a { margin-top: .3rem; }
+.overview-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; }
+.overview-grid .panel { margin: 0; padding: clamp(.55rem, 2vw, 1.25rem); }
+.overview-grid strong { display: block; margin-top: .45rem; font-size: clamp(1rem, 3vw, 1.8rem); }
+.history-panel table { width: 100%; border-collapse: collapse; }
+.history-panel th, .history-panel td { padding: .55rem; text-align: start; border-bottom: 1px solid var(--border); white-space: nowrap; }
+@media (max-width: 680px) {
+  nav { flex-wrap: nowrap; overflow-x: auto; }
+  nav a { flex: 0 0 auto; }
+  nav a + a { margin-top: 0; }
+}
