@@ -74,3 +74,15 @@ nav a + a { margin-top: .3rem; }
   nav a { flex: 0 0 auto; }
   nav a + a { margin-top: 0; }
 }
+nav a, button { text-align: left; }
+label, .actions { justify-content: flex-start; }
+nav a { overflow-wrap: anywhere; }
+@media (max-width: 680px) {
+  .layout { grid-template-columns: clamp(7rem, 25vw, 10rem) minmax(0, 1fr); }
+  nav { display: block; overflow: visible; padding: .85rem .45rem; }
+  nav a { padding: .65rem .5rem; font-size: .85rem; }
+  nav a + a { margin-top: .3rem; }
+  main { min-width: 0; padding: .8rem; }
+  .overview-grid, .metrics { grid-template-columns: minmax(0, 1fr); }
+  .panel label { flex-wrap: wrap; gap: .35rem; }
+}

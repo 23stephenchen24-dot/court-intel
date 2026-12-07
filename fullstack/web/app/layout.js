@@ -1,7 +1,7 @@
 import "./styles.css";
 
-export const metadata = { title: "Court Intel · 概率实验室" };
+export const metadata = { title: "Court Intel · Probability Lab" };
 
 export default function RootLayout({ children }) {
-  return <html lang="zh-CN"><body>{children}</body></html>;
+  return <html lang="en-US"><body>{children}</body></html>;
 }

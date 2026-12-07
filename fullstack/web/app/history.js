@@ -20,12 +20,12 @@ export default function PlayerHistory({ player }) {
 
   const ceiling = Math.max(1, ...(games ?? []).map(game => game.points));
   return <section className="panel history-panel">
-    <h2>{player.name} · 最近 10 场得分</h2>
-    {failed && <p role="alert">球员历史暂不可用。</p>}
-    {!games && !failed && <p role="status">正在读取比赛记录…</p>}
-    {games?.length === 0 && <p>暂无比赛记录。</p>}
+    <h2>{player.name} · Points in the last 10 games</h2>
+    {failed && <p role="alert">Player history is temporarily unavailable.</p>}
+    {!games && !failed && <p role="status">Loading game logs…</p>}
+    {games?.length === 0 && <p>No game logs available.</p>}
     {games?.length > 0 && <>
-      <svg viewBox="0 0 600 190" role="img" aria-label="最近十场得分，时间从左到右">
+      <svg viewBox="0 0 600 190" role="img" aria-label="Points in the last ten games, oldest to newest">
         <line x1="0" x2="600" y1="164" y2="164" stroke="#45566e" />
         {[...games].reverse().map((game, index) => {
           const x = 30 + index * 60;
@@ -38,7 +38,7 @@ export default function PlayerHistory({ player }) {
         })}
       </svg>
       <div className="table-wrap"><table>
-        <thead><tr><th scope="col">日期</th><th scope="col">对阵</th><th scope="col">得分</th><th scope="col">分钟</th></tr></thead>
+        <thead><tr><th scope="col">Date</th><th scope="col">Matchup</th><th scope="col">Points</th><th scope="col">Minutes</th></tr></thead>
         <tbody>{games.map(game => <tr key={game.id}>
           <td>{game.date}</td><td>{game.matchup}</td><td>{game.points}</td><td>{game.minutes.toFixed(1)}</td>
         </tr>)}</tbody>

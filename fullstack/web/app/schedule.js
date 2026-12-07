@@ -40,33 +40,33 @@ export default function Schedule({ selectedGame, onSelectGame }) {
   }
 
   return <section className="panel" id="schedule">
-    <h2>NBA 赛程</h2>
+    <h2>NBA Schedule</h2>
     <form onSubmit={selectDay}>
-      <label htmlFor="schedule-date">比赛日期（美国中部时间）</label>
+      <label htmlFor="schedule-date">Game date (Central Time)</label>
       <div className="actions">
         <input key={day || slate?.date || ""} id="schedule-date" name="day" type="date"
           defaultValue={day || slate?.date || ""} required />
-        <button type="submit">查赛程</button>
+        <button type="submit">Find games</button>
       </div>
     </form>
-    {error && <p role="alert">赛程查询失败，请稍后重试。</p>}
-    {!slate && !error && <p role="status">正在读取赛程…</p>}
+    {error && <p role="alert">Could not load the schedule. Try again shortly.</p>}
+    {!slate && !error && <p role="status">Loading schedule…</p>}
     {slate && <>
       {slate.synced_at === null
-        ? <p role="status">这一天的赛程尚未同步。</p>
+        ? <p role="status">The schedule for this date has not been synced.</p>
         : slate.games.length === 0
-          ? <p role="status">NBA 官方赛程显示当天无比赛。</p>
+          ? <p role="status">The NBA lists no games for this date.</p>
           : <ul className="schedule-list">
               {slate.games.map(game => <li key={game.id}>
                 <strong>{game.away} @ {game.home}</strong>
                 <time dateTime={game.tipoff}>{tipoffTime.format(new Date(game.tipoff))} CT</time>
-                <span>{game.status_code === 1 && /\d.* ET$/.test(game.status_text) ? "未开赛" : game.status_text}</span>
+                <span>{game.status_code === 1 && /\d.* ET$/.test(game.status_text) ? "Scheduled" : game.status_text}</span>
                 {game.status_code === 1 && Date.parse(game.tipoff) > Date.now() &&
                   <button type="button" aria-pressed={selectedGame?.id === game.id}
-                    onClick={() => onSelectGame(game)}>查看赛前概率</button>}
+                    onClick={() => onSelectGame(game)}>View pregame forecast</button>}
               </li>)}
             </ul>}
-      <a href={"https://www.nba.com/games?date=" + slate.date}>查看 NBA 官方赛程</a>
+      <a href={"https://www.nba.com/games?date=" + slate.date}>Official NBA schedule</a>
     </>}
   </section>;
 }
