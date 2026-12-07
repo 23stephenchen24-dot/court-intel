@@ -53,6 +53,7 @@ export default function ProbabilityLab() {
   const [storageError, setStorageError] = useState(false);
   const [players, setPlayers] = useState(null);
   const [selectedGame, setSelectedGame] = useState(null);
+  const [gamePlayerId, setGamePlayerId] = useState(null);
   const [playerId, setPlayerId] = useState(null);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
@@ -99,10 +100,16 @@ export default function ProbabilityLab() {
 
   function openGame(game) {
     setSelectedGame(game);
+    setGamePlayerId(null);
+    setQuery("");
     if (game) navigate("lab");
   }
 
   function openPlayer(id) {
+    if (matchup) {
+      setGamePlayerId(id);
+      return;
+    }
     setPlayerId(id);
     if (section === "daily" || section === "watchlist") {
       setSelectedGame(null);
@@ -110,9 +117,12 @@ export default function ProbabilityLab() {
     }
   }
 
-  const selected = players?.find(player => player.id === playerId);
+  const matchup = section === "lab" ? selectedGame : null;
+  const eligiblePlayers = (players ?? []).filter(player =>
+    !matchup || player.team === matchup.away || player.team === matchup.home);
+  const selected = eligiblePlayers.find(player => player.id === (matchup ? gamePlayerId : playerId));
   const terms = searchable(query).split(/\s+/);
-  const matches = players?.filter(player => {
+  const matches = eligiblePlayers.filter(player => {
     const label = searchable(player.name + " " + player.team);
     return terms.every(term => label.includes(term));
   });
@@ -120,7 +130,7 @@ export default function ProbabilityLab() {
   const featured = featuredIds.map(id => players?.find(player => player.id === id)).filter(Boolean);
   const watchlist = players?.filter(player => saved.includes(player.id)) ?? [];
   const showsPicker = ["daily", "lab", "history"].includes(section);
-  const visiblePlayers = query.trim() ? matches?.slice(0, 12) : section === "daily" ? featured : [];
+  const visiblePlayers = matchup ? matches : query.trim() ? matches.slice(0, 12) : section === "daily" ? featured : [];
 
   return <div className="shell">
     <header><strong>COURT <span>INTEL</span></strong><small>Player Probability Engine</small></header>
@@ -140,23 +150,27 @@ export default function ProbabilityLab() {
           <Schedule selectedGame={selectedGame} onSelectGame={openGame} />}
         {section === "lab" && selectedGame && <p>
           Pregame matchup: {selectedGame.away} @ {selectedGame.home}{" "}
-          <button type="button" onClick={() => setSelectedGame(null)}>Back to historical replay</button>
+          <button type="button" onClick={() => openGame(null)}>Back to historical replay</button>
         </p>}
         {(showsPicker || section === "watchlist") && error && <p role="alert" className="notice">{error}</p>}
         {showsPicker && !players && !error && <p role="status">Loading players…</p>}
         {showsPicker && players?.length === 0 && <p role="status">No player data is available.</p>}
-        {showsPicker && selected && <section className="panel player-picker">
+        {showsPicker && players?.length > 0 && <section className="panel player-picker">
           <label htmlFor="player-search">Search by player or team</label>
-          <input id="player-search" type="search" placeholder="e.g. Jokic or DEN"
+          <input id="player-search" type="search" placeholder={matchup ? `Player name, ${matchup.away}, or ${matchup.home}` : "e.g. Jokic or DEN"}
             value={query} onChange={event => setQuery(event.target.value)} />
-          <p role="status">{query.trim() ? `${matches.length} matching players` : section === "daily" ? "Featured players" : `Selected player: ${selected.name} · ${selected.team}`}</p>
-          {visiblePlayers.length > 0 && <ul aria-label="Player list">
+          {matchup && <p>Teams are based on each player’s latest game log. Pregame forecasts require verified availability.</p>}
+          <p role="status">{matchup
+            ? selected ? `Selected player: ${selected.name} · ${selected.team}` : "Choose a player from either team."
+            : query.trim() ? `${matches.length} matching players` : section === "daily" ? "Featured players" : `Selected player: ${selected?.name ?? "None"}`}</p>
+          {matchup && matches.length === 0 && <p>No matching players from either team.</p>}
+          {visiblePlayers.length > 0 && <ul aria-label="Player list" className={matchup ? "matchup-players" : undefined}>
             {visiblePlayers.map(player => <li key={player.id}>
-              <button type="button" onClick={() => openPlayer(player.id)}>{player.name} · {player.team}</button>
+              <button type="button" aria-pressed={matchup ? player.id === gamePlayerId : undefined} onClick={() => openPlayer(player.id)}>{player.name} · {player.team}</button>
             </li>)}
           </ul>}
-          {query.trim() && matches.length > 12 && <p>Showing the first 12 matches. Narrow your search for more specific results.</p>}
-          {section === "lab" && <button type="button" aria-pressed={saved.includes(selected.id)}
+          {!matchup && query.trim() && matches.length > 12 && <p>Showing the first 12 matches. Narrow your search for more specific results.</p>}
+          {section === "lab" && selected && <button type="button" aria-pressed={saved.includes(selected.id)}
             onClick={() => toggleSaved(selected.id)}>{saved.includes(selected.id) ? "Remove from watchlist" : "Add to watchlist"}</button>}
         </section>}
         {storageError && ["lab", "watchlist"].includes(section) && <p role="status">Browser storage is unavailable. Your watchlist will last until you close this page.</p>}
