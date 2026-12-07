@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { marketSlate } from "./market-slate";
+import { marketChances, marketSlate } from "./market-slate";
+import MarketChances from "./market-chances";
 
 const tipoffTime = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
@@ -43,6 +44,8 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
   const [anchor, setAnchor] = useState("");
   const [slate, setSlate] = useState(null);
   const [form, setForm] = useState({});
+  const [probabilities, setProbabilities] = useState(null);
+  const [now, setNow] = useState(0);
   const [error, setError] = useState(false);
 
   useEffect(() => {
@@ -62,6 +65,13 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
       });
     return () => controller.abort();
   }, [day]);
+
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    update();
+    const timer = setInterval(update, 15000);
+    return () => clearInterval(timer);
+  }, []);
 
   const groups = (slate?.games ?? []).map(game => {
     const entries = slate.date === marketSlate.date ? marketSlate.games[game.away + "@" + game.home] ?? [] : [];
@@ -90,10 +100,22 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
     return () => controller.abort();
   }, [formKey]);
 
+  const probabilityKey = formKey ? formKey.replace(/^before=/, "day=") : "";
+  useEffect(() => {
+    if (!probabilityKey) return;
+    const controller = new AbortController();
+    fetch("/api/board-probabilities?" + probabilityKey, { signal: controller.signal, cache: "no-store" })
+      .then(response => response.ok ? response.json() : {})
+      .then(setProbabilities)
+      .catch(error => { if (error.name !== "AbortError") setProbabilities({}); });
+    return () => controller.abort();
+  }, [probabilityKey]);
+
   function selectDay(requested) {
     if (requested === (day || slate?.date)) return;
     setSlate(null);
     setForm({});
+    setProbabilities(null);
     setError(false);
     setDay(requested);
   }
@@ -133,20 +155,36 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
             <strong className="game-teams"><TeamMark team={game.away} />{game.away}<small>@</small><TeamMark team={game.home} />{game.home}</strong>
             {players == null && hasEntries ? <p>Loading player data…</p>
               : rows.length > 0 ? <ul className="market-players" aria-label={game.away + " at " + game.home + " players"}>
-                {rows.map(({ player, lines }) => <li key={player.id}>
-                  <button type="button" className="market-player"
-                    onClick={() => onSelectPlayer({ ...game, slateDate: slate.date }, player.id, lines)}>
-                    <strong><TeamMark team={player.team} />{player.name}</strong>
-                    <Sparkline points={form[player.id]} />
-                    <span className="market-lines">{Object.entries(lines).map(([code, line]) =>
-                      <span className="data-pill" key={code}>{code} {line}</span>)}</span>
-                  </button>
-                </li>)}
+                {rows.map(({ player, lines }) => {
+                  const pregame = game.status_code === 1 && now < Date.parse(game.tipoff);
+                  const projection = pregame ? probabilities?.[game.id + ":" + player.id] : null;
+                  return <li key={player.id}>
+                    <button type="button" className="market-player"
+                      onClick={() => onSelectPlayer({ ...game, slateDate: slate.date, projection }, player.id, lines)}>
+                      <strong><TeamMark team={player.team} />{player.name}</strong>
+                      <Sparkline points={form[player.id]} />
+                      <span className="market-lines">
+                        {Object.entries(lines).map(([code, line]) => {
+                          const chances = marketChances(projection?.distributions[code], line);
+                          return <span className="market-line" key={code}>
+                            <span className="data-pill">{code} {line}</span>
+                            {chances && <MarketChances chances={chances} />}
+                          </span>;
+                        })}
+                      </span>
+                      <small className="market-status">{!pregame ? "Pregame closed"
+                        : projection?.status === "Out" || projection?.status === "Doubtful" ? projection.status
+                        : projection && Object.keys(projection.distributions).length
+                          ? "If active · " + projection.status
+                          : probabilities === null ? "Loading model…" : "Model unavailable"}</small>
+                    </button>
+                  </li>;
+                })}
               </ul> : <p>No verified market snapshot for this matchup.</p>}
           </li>)}
         </ul>}
       <p className="schedule-sources"><a href={"https://www.nba.com/games?date=" + slate.date}>NBA schedule</a>
-        {slate.date === marketSlate.date && <> · <a href={marketSlate.url}>{marketSlate.source} snapshot</a> · Sparklines show recent points</>}
+        {slate.date === marketSlate.date && <> · <a href={marketSlate.url}>{marketSlate.source} snapshot</a> · UP/DOWN are model estimates if the player appears · Sparklines show recent points</>}
       </p>
     </>}
   </section>;

@@ -5,7 +5,8 @@ import Schedule from "./schedule";
 import Accuracy from "./accuracy";
 import PlayerHistory from "./history";
 import { metrics } from "./metrics";
-import { marketThreshold } from "./market-slate";
+import { marketChances, marketThreshold } from "./market-slate";
+import MarketChances from "./market-chances";
 
 const defaultPlayerId = 201939;
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
@@ -278,6 +279,9 @@ function PlayerReplay({ player, selectedGame, metric, marketLine }) {
     <PlayerHistory player={player} metric={metric} before={selectedGame.slateDate} threshold={line} />
   </>;
 
+  const conditional = !replay && marketLine
+    ? marketChances(selectedGame?.projection?.distributions[metric], marketLine) : null;
+
   const chance = predicate => percent.format(replay.distribution.reduce(
     (total, bin) => predicate(bin.points) ? total + bin.probability : total, 0
   ));
@@ -290,6 +294,11 @@ function PlayerReplay({ player, selectedGame, metric, marketLine }) {
           <a href={error.source_url}>View NBA report</a> ·{" "}
           <time dateTime={error.verified_at}>{new Date(error.verified_at).toLocaleString("en-US", { timeZone: "America/Chicago" })} CT</time>
         </>}</p>}
+        {conditional && <section className="panel">
+          <h2>Model scenario if active</h2>
+          <MarketChances chances={conditional} />
+          <p>Uses the published line and prior game logs. Availability is separate from this estimate.</p>
+        </section>}
         {!replay && !error && <p role="status">Loading NBA game logs…</p>}
         {replay && <>
           <section className="panel forecast-card">

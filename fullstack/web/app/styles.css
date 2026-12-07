@@ -127,3 +127,10 @@ nav svg { width: 1.05rem; height: 1.05rem; flex: 0 0 auto; fill: none; stroke: c
   .slate-kpis > div { display: block; padding: .4rem; }
   .slate-kpis dt { font-size: .68rem; }
 }
+.market-player .market-lines { display: grid; gap: .3rem; }
+.market-line { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .55rem; }
+.market-chances { display: inline-flex; flex-wrap: wrap; gap: .25rem .5rem; color: var(--muted); font-variant-numeric: tabular-nums; font-size: .72rem; font-weight: 600; }
+.market-chances strong { display: inline; color: #e5e6ed; font-size: inherit; }
+.market-chances > span:first-child strong { color: #a4dfca; }
+.market-chances > span:nth-child(2) strong { color: #edc0c4; }
+.market-player .market-status { grid-column: 1 / -1; text-align: left; color: var(--muted); font-size: .66rem; }

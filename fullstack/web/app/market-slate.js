@@ -38,3 +38,16 @@ export const marketSlate = {
 export function marketThreshold(line) {
   return line.endsWith("+") ? Number(line.slice(0, -1)) - 0.5 : Number(line);
 }
+
+export function marketChances(distribution, line) {
+  if (!distribution?.length) return null;
+  const threshold = marketThreshold(line);
+  const chance = predicate => distribution.reduce(
+    (sum, bin) => sum + (predicate(bin.points, threshold) ? bin.probability : 0), 0
+  );
+  return {
+    up: chance((points, limit) => points > limit),
+    down: chance((points, limit) => points < limit),
+    push: chance((points, limit) => points === limit),
+  };
+}

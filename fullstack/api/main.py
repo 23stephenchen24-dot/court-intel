@@ -1,4 +1,5 @@
 import json
+from collections import defaultdict
 from datetime import date
 from threading import Lock
 from typing import Annotated, Literal
@@ -125,6 +126,67 @@ def get_recent_form(
             return {player_id: scores[::-1] for player_id, scores in cursor.fetchall()}
     except (pg8000.dbapi.Error, OSError):
         raise HTTPException(503, "Recent form is unavailable") from None
+
+
+@app.get("/api/board-probabilities")
+def get_board_probabilities(
+    day: date,
+    ids: Annotated[list[int], Query(min_length=1, max_length=80)],
+):
+    try:
+        with connect() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                """SELECT game.game_id, requested.player_id, report.status, report.reported_status,
+                          history.points, history.rebounds, history.assists
+                   FROM unnest(CAST(%s AS bigint[])) AS requested(player_id)
+                   CROSS JOIN LATERAL (
+                       SELECT team FROM player_games WHERE player_id = requested.player_id AND game_date < %s
+                       ORDER BY game_date DESC, game_id DESC LIMIT 1
+                   ) AS player
+                   JOIN scheduled_games AS game
+                     ON game.slate_date = %s AND player.team IN (game.away_team, game.home_team)
+                     AND game.status_code = 1 AND game.tipoff_utc > now()
+                   LEFT JOIN game_player_status AS report
+                     ON report.game_id = game.game_id AND report.player_id = requested.player_id
+                     AND report.team = player.team AND report.verified_at < game.tipoff_utc
+                   CROSS JOIN LATERAL (
+                       SELECT points, rebounds, assists, game_date, game_id FROM player_games
+                       WHERE player_id = requested.player_id AND game_date < game.slate_date
+                       ORDER BY game_date DESC, game_id DESC LIMIT %s
+                   ) AS history
+                   ORDER BY game.game_id, requested.player_id, history.game_date DESC, history.game_id DESC""",
+                (list(dict.fromkeys(ids)), day, day, MAX_SAMPLES),
+            )
+            rows = cursor.fetchall()
+    except (pg8000.dbapi.Error, OSError):
+        raise HTTPException(503, "Board probabilities unavailable") from None
+
+    samples = defaultdict(list)
+    statuses = {}
+    for game_id, player_id, status, reported_status, points, rebounds, assists in rows:
+        key = f"{game_id}:{player_id}"
+        statuses[key] = reported_status or (status.capitalize() if status else "Unverified")
+        if status == "out" or reported_status == "Doubtful":
+            continue
+        samples[key].append((points, rebounds, assists))
+
+    board = {}
+    for key, status in statuses.items():
+        history = samples.get(key, [])
+        values = {
+            "PTS": [points for points, _, _ in history],
+            "REB": [rebounds for _, rebounds, _ in history if rebounds is not None],
+            "AST": [assists for _, _, assists in history if assists is not None],
+            "PRA": [points + rebounds + assists for points, rebounds, assists in history
+                    if rebounds is not None and assists is not None],
+        }
+        board[key] = {
+            "status": status,
+            "distributions": {metric: historical_distribution(scores) for metric, scores in values.items()
+                              if len(scores) >= MIN_SAMPLES},
+        }
+    return board
 
 
 @app.get("/api/players/{player_id}/history")
