@@ -218,6 +218,10 @@ function PlayerReplay({ player, selectedGame }) {
           out: "This player is listed as out. No pregame forecast is available.",
           pregame_closed: "Pregame forecasting is closed for this matchup.",
         };
+        if (reason.detail?.source_url) {
+          setError(reason.detail);
+          return;
+        }
         setError(messages[reason.detail] ?? (reason.status === 422
           ? "This player has too few prior games for a forecast."
           : "Game logs are temporarily unavailable. Try again shortly."));
@@ -265,7 +269,11 @@ function PlayerReplay({ player, selectedGame }) {
 
   return <>
         {!replay && <h2>{player.name} · {player.team}</h2>}
-        {error && <p role="alert" className="notice">{error}</p>}
+        {error && <p role="alert" className="notice">{typeof error === "string" ? error : <>
+          Official NBA status: <strong>{error.status}</strong>. No pregame forecast is available.{" "}
+          <a href={error.source_url}>View NBA report</a> ·{" "}
+          <time dateTime={error.verified_at}>{new Date(error.verified_at).toLocaleString("en-US", { timeZone: "America/Chicago" })} CT</time>
+        </>}</p>}
         {!replay && !error && <p role="status">Loading NBA game logs…</p>}
         {replay && <>
           <section className="panel">
@@ -305,12 +313,15 @@ function PlayerReplay({ player, selectedGame }) {
             <p>The distribution uses games played before the selected date.</p>
             {replay.mode === "historical_replay"
               ? <p>Actual result: {replay.game.actual_points} points.</p>
-              : <p>Expected to play · Verified at <time dateTime={replay.availability.verified_at}>
+              : <p>{replay.availability.status} · Source timestamp <time dateTime={replay.availability.verified_at}>
                   {new Date(replay.availability.verified_at).toLocaleString("en-US", { timeZone: "America/Chicago" })} CT
                 </time> · <a href={replay.availability.source_url}>View NBA source</a></p>}
             <p>Minutes and pace are scenario assumptions. See Model Accuracy for the backtest. These probabilities are uncalibrated.</p>
           </section>
         </>}
+        <PlayerHistory key={replay?.game.date ?? selectedGame?.slateDate ?? "recent"}
+          player={player} before={replay?.game.date ?? selectedGame?.slateDate}
+          threshold={replay ? line : undefined} />
   </>;
 }
 

@@ -3,3 +3,5 @@ uvicorn
 pg8000
 nba_api
 pandas
+
+pypdf==7.3.0

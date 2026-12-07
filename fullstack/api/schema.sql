@@ -49,3 +49,5 @@ CREATE TABLE IF NOT EXISTS points_backtests (
     PRIMARY KEY (model_version, start_date, through_date),
     CHECK (start_date <= through_date)
 );
+
+ALTER TABLE game_player_status ADD COLUMN IF NOT EXISTS reported_status text;

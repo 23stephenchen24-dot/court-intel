@@ -35,3 +35,9 @@ python3 -m venv .venv
 在 `fullstack` 目录运行 `PYTHONPATH=api .venv/bin/python -m unittest discover -s api/tests`。使用少量测试样例检查逐场记录、空赛程和回测时间切分，无需数据库或网络。实际数据验证请另外执行导入、赛程同步和回测命令。
 
 首次打开当天赛程时，如果当天记录尚未同步，API 会按美国中部日期向 NBA 请求并保存结果。历史或未来日期仍使用已同步记录。当天同步失败时可刷新重试。
+
+## Official availability and historical context
+
+Sync the slate, then run `python api/ingest_injuries.py OFFICIAL_NBA_PDF_URL` with the latest PDF listed on NBA.com’s injury-report page. The import uses only explicit designations matched to the game and player, and an older report cannot overwrite a newer one. A player absent from the report remains unverified in Court Intel. Reports currently require a manual import.
+
+The Probability Lab displays actual recent point totals, last-five and last-ten threshold counts, and average minutes. For game-specific views it excludes records on and after the selected date. Historical hit counts are descriptive and remain separate from the model’s forecast.

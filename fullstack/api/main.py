@@ -103,15 +103,16 @@ def list_players():
 
 
 @app.get("/api/players/{player_id}/history")
-def get_player_history(player_id: PLAYER_ID):
+def get_player_history(player_id: PLAYER_ID, before: date | None = None):
     try:
         with connect() as connection:
             cursor = connection.cursor()
             cursor.execute(
                 """SELECT game_id, game_date, matchup, points, minutes
                    FROM player_games WHERE player_id = %s
+                   AND (CAST(%s AS date) IS NULL OR game_date < %s)
                    ORDER BY game_date DESC, game_id DESC LIMIT 10""",
-                (player_id,),
+                (player_id, before, before),
             )
             return [
                 {"id": game_id, "date": day, "matchup": matchup, "points": points, "minutes": minutes}
@@ -194,7 +195,7 @@ def get_forecast(
                 """SELECT game.slate_date, game.tipoff_utc, game.away_team, game.home_team,
                           game.status_code = 1 AND now() < game.tipoff_utc,
                           participation.team, participation.status, participation.source_url,
-                          participation.verified_at
+                          participation.verified_at, participation.reported_status
                    FROM scheduled_games AS game
                    LEFT JOIN game_player_status AS participation
                        ON participation.game_id = game.game_id AND participation.player_id = %s
@@ -207,11 +208,18 @@ def get_forecast(
             game = cursor.fetchone()
             if game is None:
                 raise HTTPException(404, "Game schedule has not been synced")
-            slate_date, tipoff, away, home, pregame, team, status, source, verified_at = game
+            slate_date, tipoff, away, home, pregame, team, status, source, verified_at, reported_status = game
             if not pregame:
                 raise HTTPException(409, "pregame_closed")
+            if status is None:
+                raise HTTPException(409, "availability_unverified")
+            availability = {
+                "status": reported_status or status.capitalize(),
+                "source_url": source,
+                "verified_at": verified_at.isoformat(),
+            }
             if status != "expected":
-                raise HTTPException(409, status or "availability_unverified")
+                raise HTTPException(409, availability)
 
             cursor.execute(
                 """SELECT points, minutes, ingested_at, player_name FROM player_games
@@ -229,6 +237,6 @@ def get_forecast(
         "model": MODEL_VERSION,
         "player": {"id": player_id, "name": history[0][3], "team": team},
         "game": {"id": game_id, "date": slate_date, "tipoff": tipoff, "matchup": f"{away} @ {home}"},
-        "availability": {"status": status, "source_url": source, "verified_at": verified_at},
+        "availability": availability,
         **model,
     }

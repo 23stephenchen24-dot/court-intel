@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from "react";
 
-export default function PlayerHistory({ player }) {
+export default function PlayerHistory({ player, threshold, before }) {
   const [games, setGames] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [referenceLine, setReferenceLine] = useState(25.5);
+  const line = threshold ?? referenceLine;
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/players/${player.id}/history`, { signal: controller.signal, cache: "no-store" })
+    fetch(`/api/players/${player.id}/history` + (before ? "?" + new URLSearchParams({ before }) : ""), { signal: controller.signal, cache: "no-store" })
       .then(response => {
         if (!response.ok) throw new Error("History unavailable");
         return response.json();
@@ -16,26 +18,43 @@ export default function PlayerHistory({ player }) {
       .then(setGames)
       .catch(error => { if (error.name !== "AbortError") setFailed(true); });
     return () => controller.abort();
-  }, [player.id]);
+  }, [player.id, before]);
 
-  const ceiling = Math.max(1, ...(games ?? []).map(game => game.points));
+  const ceiling = Math.max(1, line, ...(games ?? []).map(game => game.points));
   return <section className="panel history-panel">
     <h2>{player.name} · Points in the last 10 games</h2>
     {failed && <p role="alert">Player history is temporarily unavailable.</p>}
     {!games && !failed && <p role="status">Loading game logs…</p>}
     {games?.length === 0 && <p>No game logs available.</p>}
     {games?.length > 0 && <>
+      {threshold == null && <label>Reference points threshold
+        <input type="number" min="0" max="80" step="0.5" value={referenceLine}
+          onChange={event => setReferenceLine(Math.max(0, Math.min(80, Number(event.target.value))))} />
+      </label>}
+      <p>Historical results above {line} points</p>
+      <div className="metrics">
+        {[5, 10].map(count => {
+          const sample = games.slice(0, count);
+          return <div key={count}><span>Last {sample.length} games</span>
+            <strong>{sample.filter(game => game.points > line).length}/{sample.length}</strong>
+          </div>;
+        })}
+        <div><span>Average minutes</span><strong>{(games.reduce((sum, game) => sum + game.minutes, 0) / games.length).toFixed(1)}</strong></div>
+      </div>
+      <p>Historical hit counts describe past games. Forecasts use the model’s weighted distribution.</p>
       <svg viewBox="0 0 600 190" role="img" aria-label="Points in the last ten games, oldest to newest">
         <line x1="0" x2="600" y1="164" y2="164" stroke="#45566e" />
         {[...games].reverse().map((game, index) => {
           const x = 30 + index * 60;
           const height = 130 * game.points / ceiling;
           return <g key={game.id}>
-            <rect x={x - 17} y={164 - height} width="34" height={height} rx="3" fill="#79aaff" />
+            <rect x={x - 17} y={164 - height} width="34" height={height} rx="3" fill={game.points > line ? "#65dfa4" : "#79aaff"} />
             <text x={x} y={157 - height} textAnchor="middle" fill="#eaf0fa">{game.points}</text>
             <text x={x} y="182" textAnchor="middle" fill="#aec0d8">{game.date.slice(5)}</text>
           </g>;
         })}
+        <line x1="0" x2="600" y1={164 - 130 * line / ceiling} y2={164 - 130 * line / ceiling}
+          stroke="#f4c776" strokeDasharray="5 4" />
       </svg>
       <div className="table-wrap"><table>
         <thead><tr><th scope="col">Date</th><th scope="col">Matchup</th><th scope="col">Points</th><th scope="col">Minutes</th></tr></thead>

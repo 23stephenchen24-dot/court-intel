@@ -63,7 +63,7 @@ export default function Schedule({ selectedGame, onSelectGame }) {
                 <span>{game.status_code === 1 && /\d.* ET$/.test(game.status_text) ? "Scheduled" : game.status_text}</span>
                 {game.status_code === 1 && Date.parse(game.tipoff) > Date.now() &&
                   <button type="button" aria-pressed={selectedGame?.id === game.id}
-                    onClick={() => onSelectGame(game)}>View pregame forecast</button>}
+                    onClick={() => onSelectGame({ ...game, slateDate: slate.date })}>View pregame forecast</button>}
               </li>)}
             </ul>}
       <a href={"https://www.nba.com/games?date=" + slate.date}>Official NBA schedule</a>
