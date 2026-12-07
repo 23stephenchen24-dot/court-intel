@@ -43,3 +43,5 @@ Sync the slate, then run `python api/ingest_injuries.py OFFICIAL_NBA_PDF_URL` wi
 The Probability Lab displays actual recent point totals, last-five and last-ten threshold counts, and average minutes. For game-specific views it excludes records on and after the selected date. Historical hit counts are descriptive and remain separate from the model’s forecast.
 
 The English dashboard supports PTS, REB, AST and PRA forecasts and game logs. Re-run the NBA season imports after upgrading an existing database to backfill rebounds and assists. PRA adds points, rebounds and assists from the same game. The Model Accuracy report currently evaluates PTS only.
+
+The game board shows players and supported lines from a dated DraftKings Network public snapshot. Entries are checked against the NBA matchup and local player team data. Snapshots are not live and are never reused for a different date. Alternate lines such as 25+ open at the equivalent 24.5 threshold while retaining their publisher’s notation.

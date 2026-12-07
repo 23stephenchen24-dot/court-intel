@@ -88,3 +88,10 @@ svg { display: block; width: 100%; max-height: 260px; font-size: 12px; }
   main { padding: .8rem; }
   .metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); }
 }
+.slate-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); align-items: start; }
+.market-players { width: 100%; list-style: none; padding: 0; margin: 0; display: grid; gap: .42rem; }
+.market-players li { padding: 0; background: transparent; border: 0; }
+.market-player { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: .25rem .55rem; }
+.market-player small { text-align: right; }
+.market-player > span { grid-column: 1 / -1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.schedule-sources { margin-bottom: 0; font-size: .85rem; }

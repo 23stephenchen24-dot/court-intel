@@ -5,6 +5,7 @@ import Schedule from "./schedule";
 import Accuracy from "./accuracy";
 import PlayerHistory from "./history";
 import { metrics } from "./metrics";
+import { marketThreshold } from "./market-slate";
 
 const defaultPlayerId = 201939;
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
@@ -13,7 +14,6 @@ const sections = [
   ["daily", "Daily Forecasts"], ["lab", "Probability Lab"], ["schedule", "Matchups"],
   ["history", "Player History"], ["accuracy", "Model Accuracy"], ["watchlist", "Watchlist"],
 ];
-const featuredIds = [201939, 203999, 1629029, 1641705, 1630162, 1628983];
 const watchKey = "court-intel-watchlist";
 
 function activeSection() {
@@ -56,6 +56,7 @@ export default function ProbabilityLab() {
   const [metric, setMetric] = useState("PTS");
   const [selectedGame, setSelectedGame] = useState(null);
   const [gamePlayerId, setGamePlayerId] = useState(null);
+  const [marketLines, setMarketLines] = useState(null);
   const [playerId, setPlayerId] = useState(null);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
@@ -100,20 +101,17 @@ export default function ProbabilityLab() {
     }
   }
 
-  function openGame(game) {
+  function openGamePlayer(game, id, lines) {
     setSelectedGame(game);
-    setGamePlayerId(null);
-    setQuery("");
-    if (game) navigate("lab");
+    setGamePlayerId(id);
+    setMarketLines(lines);
+    setMetric(Object.keys(lines)[0]);
+    navigate("lab");
   }
 
   function openPlayer(id) {
-    if (matchup) {
-      setGamePlayerId(id);
-      return;
-    }
     setPlayerId(id);
-    if (section === "daily" || section === "watchlist") {
+    if (section === "watchlist") {
       setSelectedGame(null);
       navigate("lab");
     }
@@ -129,10 +127,9 @@ export default function ProbabilityLab() {
     return terms.every(term => label.includes(term));
   });
 
-  const featured = featuredIds.map(id => players?.find(player => player.id === id)).filter(Boolean);
   const watchlist = players?.filter(player => saved.includes(player.id)) ?? [];
-  const showsPicker = ["daily", "lab", "history"].includes(section);
-  const visiblePlayers = matchup ? matches : query.trim() ? matches.slice(0, 12) : section === "daily" ? featured : [];
+  const showsPicker = section === "history" || (section === "lab" && !matchup);
+  const visiblePlayers = query.trim() ? matches.slice(0, 12) : [];
 
   return <div className="shell">
     <header><strong>COURT<span>INTEL</span></strong><small>NBA PLAYER ANALYTICS</small></header>
@@ -145,46 +142,42 @@ export default function ProbabilityLab() {
         {section === "daily" ? <section className="slate-intro" id="daily">
           <div><p className="eyebrow">Court Intel / NBA</p>
             <h1>Game day<span>.</span></h1>
-            <p>Browse the slate, check player form, and explore the numbers behind each forecast.</p>
+            <p>Tap a listed player to open their published line, recent form, and model forecast.</p>
           </div>
           <a href="#lab" onClick={() => setSection("lab")}>Open Probability Lab</a>
         </section> : section !== "schedule" &&
           <h1 id={section === "accuracy" ? undefined : section}>{sections.find(([id]) => id === section)[1]}</h1>}
         {["daily", "schedule"].includes(section) &&
-          <Schedule selectedGame={selectedGame} onSelectGame={openGame} />}
+          <Schedule players={players} onSelectPlayer={openGamePlayer} />}
         {section === "lab" && selectedGame && <p>
           Pregame matchup: {selectedGame.away} @ {selectedGame.home}{" "}
-          <button type="button" onClick={() => openGame(null)}>Back to historical replay</button>
+          <button type="button" onClick={() => navigate("schedule")}>Back to matchups</button>
         </p>}
         {(showsPicker || section === "watchlist") && error && <p role="alert" className="notice">{error}</p>}
         {showsPicker && !players && !error && <p role="status">Loading players…</p>}
         {showsPicker && players?.length === 0 && <p role="status">No player data is available.</p>}
         {showsPicker && players?.length > 0 && <section className="panel player-picker">
-          {section === "daily" && <h2>Find a player</h2>}
           <label htmlFor="player-search">Search by player or team</label>
-          <input id="player-search" type="search" placeholder={matchup ? `Player name, ${matchup.away}, or ${matchup.home}` : "e.g. Jokic or DEN"}
+          <input id="player-search" type="search" placeholder="e.g. Jokic or DEN"
             value={query} onChange={event => setQuery(event.target.value)} />
-          {matchup && <p>Teams are based on each player’s latest game log. Pregame forecasts require verified availability.</p>}
-          <p role="status">{matchup
-            ? selected ? `Selected player: ${selected.name} · ${selected.team}` : "Choose a player from either team."
-            : query.trim() ? `${matches.length} matching players` : section === "daily" ? "Featured players" : `Selected player: ${selected?.name ?? "None"}`}</p>
-          {matchup && matches.length === 0 && <p>No matching players from either team.</p>}
+          <p role="status">{query.trim() ? `${matches.length} matching players`
+            : `Selected player: ${selected?.name ?? "None"}`}</p>
           {visiblePlayers.length > 0 && <ul aria-label="Player list" className={matchup ? "matchup-players" : undefined}>
             {visiblePlayers.map(player => <li key={player.id}>
-              <button type="button" aria-pressed={matchup ? player.id === gamePlayerId : undefined} onClick={() => openPlayer(player.id)}>{player.name} · {player.team}</button>
+              <button type="button" onClick={() => openPlayer(player.id)}>{player.name} · {player.team}</button>
             </li>)}
           </ul>}
-          {!matchup && query.trim() && matches.length > 12 && <p>Showing the first 12 matches. Narrow your search for more specific results.</p>}
+          {query.trim() && matches.length > 12 && <p>Showing the first 12 matches. Narrow your search for more specific results.</p>}
           {section === "lab" && selected && <button type="button" aria-pressed={saved.includes(selected.id)}
             onClick={() => toggleSaved(selected.id)}>{saved.includes(selected.id) ? "Remove from watchlist" : "Add to watchlist"}</button>}
         </section>}
         {storageError && ["lab", "watchlist"].includes(section) && <p role="status">Browser storage is unavailable. Your watchlist will last until you close this page.</p>}
         {["lab", "history"].includes(section) && <div className="metric-switcher" role="group" aria-label="Player statistic">
-          {Object.entries(metrics).map(([code, definition]) => <button type="button" key={code}
+          {Object.entries(metrics).filter(([code]) => !matchup || marketLines?.[code]).map(([code, definition]) => <button type="button" key={code}
             aria-pressed={metric === code} title={definition.label} onClick={() => setMetric(code)}>{code}</button>)}
         </div>}
         {section === "lab" && selected && <PlayerReplay key={(selectedGame?.id ?? "replay") + ":" + selected.id + ":" + metric}
-          player={selected} selectedGame={selectedGame} metric={metric} />}
+          player={selected} selectedGame={selectedGame} metric={metric} marketLine={matchup ? marketLines?.[metric] : undefined} />}
         {section === "history" && selected && <PlayerHistory key={selected.id + ":" + metric} player={selected} metric={metric} />}
         {section === "accuracy" && <Accuracy />}
         {section === "watchlist" && <section className="panel">
@@ -200,14 +193,14 @@ export default function ProbabilityLab() {
   </div>;
 }
 
-function PlayerReplay({ player, selectedGame, metric }) {
+function PlayerReplay({ player, selectedGame, metric, marketLine }) {
   const definition = metrics[metric];
   const endpoint = selectedGame
     ? "/api/games/" + selectedGame.id + "/forecasts/" + player.id
     : "/api/replays/" + player.id;
   const [baseline, setBaseline] = useState(null);
   const [replay, setReplay] = useState(null);
-  const [line, setLine] = useState(definition.line);
+  const [line, setLine] = useState(marketLine ? marketThreshold(marketLine) : definition.line);
   const [minutes, setMinutes] = useState(34);
   const [pace, setPace] = useState(100);
   const [closed, setClosed] = useState(false);
@@ -271,7 +264,12 @@ function PlayerReplay({ player, selectedGame, metric }) {
     setError("");
   }
 
-  if (closed) return <p role="status">Pregame forecasting is closed for this matchup.</p>;
+  if (closed) return <>
+    <h2>{player.name} · {player.team}</h2>
+    {marketLine && <p>Published line <strong>{metric} {marketLine}</strong> · DraftKings Network snapshot</p>}
+    <p role="status">Pregame forecasting is closed for this matchup.</p>
+    <PlayerHistory player={player} metric={metric} before={selectedGame.slateDate} threshold={line} />
+  </>;
 
   const chance = predicate => percent.format(replay.distribution.reduce(
     (total, bin) => predicate(bin.points) ? total + bin.probability : total, 0
@@ -279,6 +277,7 @@ function PlayerReplay({ player, selectedGame, metric }) {
 
   return <>
         {!replay && <h2>{player.name} · {player.team}</h2>}
+        {marketLine && <p>Published line <strong>{metric} {marketLine}</strong> · DraftKings Network snapshot</p>}
         {error && <p role="alert" className="notice">{typeof error === "string" ? error : <>
           Official NBA status: <strong>{error.status}</strong>. No pregame forecast is available.{" "}
           <a href={error.source_url}>View NBA report</a> ·{" "}
@@ -333,7 +332,7 @@ function PlayerReplay({ player, selectedGame, metric }) {
         </>}
         <PlayerHistory key={replay?.game.date ?? selectedGame?.slateDate ?? "recent"}
           player={player} metric={metric} before={replay?.game.date ?? selectedGame?.slateDate}
-          threshold={replay ? line : undefined} />
+          threshold={replay || marketLine ? line : undefined} />
   </>;
 }
 
