@@ -180,7 +180,7 @@ export default function ProbabilityLab() {
         </section>}
         {storageError && ["lab", "watchlist"].includes(section) && <p role="status">Browser storage is unavailable. Your watchlist will last until you close this page.</p>}
         {["lab", "history"].includes(section) && <div className="metric-switcher" role="group" aria-label="Player statistic">
-          {Object.entries(metrics).filter(([code]) => !matchup || marketLines?.[code]).map(([code, definition]) => <button type="button" key={code}
+          {Object.entries(metrics).map(([code, definition]) => <button type="button" key={code}
             aria-pressed={metric === code} title={definition.label} onClick={() => setMetric(code)}>{code}</button>)}
         </div>}
         {section === "lab" && selected && <PlayerReplay key={(selectedGame?.id ?? "replay") + ":" + selected.id + ":" + metric}
@@ -225,6 +225,7 @@ function PlayerReplay({ player, selectedGame, metric, marketLine }) {
   const endpoint = selectedGame
     ? "/api/games/" + selectedGame.id + "/forecasts/" + player.id
     : "/api/replays/" + player.id;
+  const [projection, setProjection] = useState(selectedGame?.projection ?? null);
   const [baseline, setBaseline] = useState(null);
   const [replay, setReplay] = useState(null);
   const [line, setLine] = useState(marketLine ? marketThreshold(marketLine) : definition.line);
@@ -270,6 +271,16 @@ function PlayerReplay({ player, selectedGame, metric, marketLine }) {
     return () => clearInterval(timer);
   }, [selectedGame]);
 
+  useEffect(() => {
+    if (!selectedGame || selectedGame.projection) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ day: selectedGame.slateDate, ids: player.id });
+    loadReplay("/api/board-probabilities?" + params, controller.signal)
+      .then(data => setProjection(data[selectedGame.id + ":" + player.id] ?? null))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [player.id, selectedGame]);
+
   async function applyScenario(event) {
     event.preventDefault();
     setPending(true);
@@ -298,8 +309,8 @@ function PlayerReplay({ player, selectedGame, metric, marketLine }) {
     <PlayerHistory player={player} metric={metric} before={selectedGame.slateDate} threshold={line} />
   </>;
 
-  const conditional = !replay && marketLine
-    ? marketChances(selectedGame?.projection?.distributions[metric], marketLine) : null;
+  const publishedThreshold = marketLine ? marketThreshold(marketLine) : null;
+  const conditional = !replay ? marketChances(projection?.distributions[metric], String(line)) : null;
 
   const chance = predicate => percent.format(replay.distribution.reduce(
     (total, bin) => predicate(bin.points) ? total + bin.probability : total, 0
@@ -315,14 +326,19 @@ function PlayerReplay({ player, selectedGame, metric, marketLine }) {
         </>}</p>}
         {conditional && <section className="panel forecast-card">
           <p className="eyebrow">Model scenario · If active</p>
-          <h2>{metric} {marketLine}</h2>
+          <h2>{definition.label}</h2>
+          {publishedThreshold !== line && <p>Custom threshold · {metric} {line}</p>}
+          <label htmlFor="scenario-line">{definition.label} threshold <strong>{line}</strong></label>
+          <input id="scenario-line" type="range" min="0" max={definition.max} step="0.5"
+            value={line} onChange={event => setLine(Number(event.target.value))} />
           <div className="metrics" aria-label="Published-line probabilities">
             <div><span>UP</span><strong>{percent.format(conditional.up)}</strong></div>
             <div><span>DOWN</span><strong>{percent.format(conditional.down)}</strong></div>
             <div><span>PUSH</span><strong>{percent.format(conditional.push)}</strong></div>
           </div>
-          <ProbabilityMethod samples={selectedGame.projection.sample_counts[metric]}
-            decay={selectedGame.projection.recency_decay} line={marketThreshold(marketLine)} marketLine={marketLine} />
+          <ProbabilityMethod samples={projection.sample_counts[metric]}
+            decay={projection.recency_decay} line={line}
+            marketLine={publishedThreshold === line ? marketLine : undefined} />
         </section>}
         {!replay && !error && <p role="status">Loading NBA game logs…</p>}
         {replay && <>
@@ -330,6 +346,7 @@ function PlayerReplay({ player, selectedGame, metric, marketLine }) {
             <p className="eyebrow">{replay.mode === "pregame" ? "Pregame · If the player appears" : "Historical replay"} · {metric}</p>
             <h2>{replay.player.name}</h2>
             <p>{replay.game.date} · {replay.game.matchup}</p>
+            {selectedGame && publishedThreshold !== line && <p>Custom threshold · {metric} {line}</p>}
             <label htmlFor="line">{definition.label} threshold
               <input aria-label="Threshold value" type="number" min="0" max={definition.max} step="0.5" value={line}
                 onChange={event => setLine(Math.max(0, Math.min(definition.max, Number(event.target.value))))} /></label>
@@ -376,7 +393,7 @@ function PlayerReplay({ player, selectedGame, metric, marketLine }) {
         </>}
         <PlayerHistory key={replay?.game.date ?? selectedGame?.slateDate ?? "recent"}
           player={player} metric={metric} before={replay?.game.date ?? selectedGame?.slateDate}
-          threshold={replay || marketLine ? line : undefined} />
+          threshold={replay || conditional || marketLine ? line : undefined} />
   </>;
 }
 
