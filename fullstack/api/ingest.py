@@ -42,12 +42,12 @@ def normalize_games(frame, requested_player_id=None):
         fields = (game.PLAYER_NAME, game.TEAM_ABBREVIATION, game.MATCHUP)
         if any(not isinstance(value, str) or not value.strip() for value in fields):
             raise ValueError("NBA returned a blank name, team, or matchup")
-        points = float(game.PTS)
-        if not points.is_integer() or points < 0:
-            raise ValueError("NBA returned a non-integer or negative points value")
+        box_score = tuple(float(value) for value in (game.PTS, game.REB, game.AST))
+        if any(not value.is_integer() or value < 0 for value in box_score):
+            raise ValueError("NBA returned a non-integer or negative box-score value")
         rows.append((
             int(player_id), game_id, date.fromisoformat(game.GAME_DATE[:10]),
-            *(value.strip() for value in fields), int(points), minutes,
+            *(value.strip() for value in fields), *(int(value) for value in box_score), minutes,
         ))
     if not rows or len({row[:2] for row in rows}) != len(rows):
         raise ValueError("NBA logs are empty or contain duplicate player/game records")
@@ -68,15 +68,16 @@ def main():
         batch_size = 500
         for offset in range(0, len(rows), batch_size):
             batch = rows[offset:offset + batch_size]
-            placeholders = ", ".join(["(%s, %s, %s, %s, %s, %s, %s, %s)"] * len(batch))
+            placeholders = ", ".join(["(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"] * len(batch))
             cursor.execute(
                 f"""INSERT INTO player_games
-                        (player_id, game_id, game_date, player_name, team, matchup, points, minutes)
+                        (player_id, game_id, game_date, player_name, team, matchup, points, rebounds, assists, minutes)
                     VALUES {placeholders}
                     ON CONFLICT (player_id, game_id) DO UPDATE SET
                         game_date = EXCLUDED.game_date, player_name = EXCLUDED.player_name,
                         team = EXCLUDED.team, matchup = EXCLUDED.matchup,
-                        points = EXCLUDED.points, minutes = EXCLUDED.minutes,
+                        points = EXCLUDED.points, rebounds = EXCLUDED.rebounds,
+                        assists = EXCLUDED.assists, minutes = EXCLUDED.minutes,
                         ingested_at = now()""",
                 tuple(value for row in batch for value in row),
             )

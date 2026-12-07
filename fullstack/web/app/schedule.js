@@ -56,11 +56,11 @@ export default function Schedule({ selectedGame, onSelectGame }) {
         ? <p role="status">The schedule for this date has not been synced.</p>
         : slate.games.length === 0
           ? <p role="status">The NBA lists no games for this date.</p>
-          : <ul className="schedule-list">
+          : <ul className="schedule-list slate-grid">
               {slate.games.map(game => <li key={game.id}>
-                <strong>{game.away} @ {game.home}</strong>
-                <time dateTime={game.tipoff}>{tipoffTime.format(new Date(game.tipoff))} CT</time>
-                <span>{game.status_code === 1 && /\d.* ET$/.test(game.status_text) ? "Scheduled" : game.status_text}</span>
+                <div className="game-meta"><time dateTime={game.tipoff}>{tipoffTime.format(new Date(game.tipoff))} CT</time>
+                  <span>{game.status_code === 1 && /\d.* ET$/.test(game.status_text) ? "Scheduled" : game.status_text}</span></div>
+                <strong className="game-teams"><span>{game.away}</span><small>@</small><span>{game.home}</span></strong>
                 {game.status_code === 1 && Date.parse(game.tipoff) > Date.now() &&
                   <button type="button" aria-pressed={selectedGame?.id === game.id}
                     onClick={() => onSelectGame({ ...game, slateDate: slate.date })}>View pregame forecast</button>}

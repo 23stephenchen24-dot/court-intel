@@ -1,7 +1,7 @@
 import json
 from datetime import date
 from threading import Lock
-from typing import Annotated
+from typing import Annotated, Literal
 
 import pg8000.dbapi
 from requests.exceptions import RequestException
@@ -13,6 +13,9 @@ from schedule import sync_schedule, today
 
 app = FastAPI(title="Court Intel API", version="0.1.0")
 PLAYER_ID = Annotated[int, Path(gt=0, le=2_147_483_647)]
+Metric = Literal["PTS", "REB", "AST", "PRA"]
+STAT_SQL = {"PTS": "points", "REB": "rebounds", "AST": "assists", "PRA": "(points + rebounds + assists)"}
+
 
 
 @app.get("/api/backtests/points")
@@ -103,20 +106,21 @@ def list_players():
 
 
 @app.get("/api/players/{player_id}/history")
-def get_player_history(player_id: PLAYER_ID, before: date | None = None):
+def get_player_history(player_id: PLAYER_ID, before: date | None = None, metric: Metric = "PTS"):
+    stat = STAT_SQL[metric]
     try:
         with connect() as connection:
             cursor = connection.cursor()
             cursor.execute(
-                """SELECT game_id, game_date, matchup, points, minutes
+                f"""SELECT game_id, game_date, matchup, points, minutes, {stat}
                    FROM player_games WHERE player_id = %s
-                   AND (CAST(%s AS date) IS NULL OR game_date < %s)
+                   AND (CAST(%s AS date) IS NULL OR game_date < %s) AND {stat} IS NOT NULL
                    ORDER BY game_date DESC, game_id DESC LIMIT 10""",
                 (player_id, before, before),
             )
             return [
-                {"id": game_id, "date": day, "matchup": matchup, "points": points, "minutes": minutes}
-                for game_id, day, matchup, points, minutes in cursor.fetchall()
+                {"id": game_id, "date": day, "matchup": matchup, "points": points, "minutes": minutes, "value": value}
+                for game_id, day, matchup, points, minutes, value in cursor.fetchall()
             ]
     except (pg8000.dbapi.Error, OSError):
         raise HTTPException(503, "Player history is unavailable") from None
@@ -127,12 +131,14 @@ def get_replay(
     player_id: PLAYER_ID,
     minutes: Annotated[float | None, Query(ge=10, le=48)] = None,
     pace: Annotated[float, Query(ge=85, le=115)] = 100,
+    metric: Metric = "PTS",
 ):
+    stat = STAT_SQL[metric]
     try:
         with connect() as connection:
             cursor = connection.cursor()
             cursor.execute(
-                """SELECT game_id, game_date, player_name, team, matchup, points
+                f"""SELECT game_id, game_date, player_name, team, matchup, points, {stat}
                    FROM player_games WHERE player_id = %s
                    ORDER BY game_date DESC, game_id DESC LIMIT 1""",
                 (player_id,),
@@ -142,8 +148,8 @@ def get_replay(
                 raise HTTPException(404, "No imported games for this player")
 
             cursor.execute(
-                """SELECT points, minutes, ingested_at FROM player_games
-                   WHERE player_id = %s AND game_date < %s
+                f"""SELECT {stat}, minutes, ingested_at FROM player_games
+                   WHERE player_id = %s AND game_date < %s AND {stat} IS NOT NULL
                    ORDER BY game_date DESC, game_id DESC LIMIT %s""",
                 (player_id, target[1], MAX_SAMPLES),
             )
@@ -152,13 +158,14 @@ def get_replay(
         raise HTTPException(503, "Historical game data is unavailable") from None
 
     model = predict(history, minutes, pace)
+    model["metric"] = metric
     return {
         "mode": "historical_replay",
         "model": MODEL_VERSION,
         "player": {"id": player_id, "name": target[2], "team": target[3]},
         "game": {
             "id": target[0], "date": target[1], "matchup": target[4],
-            "actual_points": target[5],
+            "actual_points": target[5], "actual_value": target[6],
         },
         **model,
     }
@@ -187,7 +194,9 @@ def get_forecast(
     player_id: PLAYER_ID,
     minutes: Annotated[float | None, Query(ge=10, le=48)] = None,
     pace: Annotated[float, Query(ge=85, le=115)] = 100,
+    metric: Metric = "PTS",
 ):
+    stat = STAT_SQL[metric]
     try:
         with connect() as connection:
             cursor = connection.cursor()
@@ -222,8 +231,8 @@ def get_forecast(
                 raise HTTPException(409, availability)
 
             cursor.execute(
-                """SELECT points, minutes, ingested_at, player_name FROM player_games
-                   WHERE player_id = %s AND game_date < %s
+                f"""SELECT {stat}, minutes, ingested_at, player_name FROM player_games
+                   WHERE player_id = %s AND game_date < %s AND {stat} IS NOT NULL
                    ORDER BY game_date DESC, game_id DESC LIMIT %s""",
                 (player_id, slate_date, MAX_SAMPLES),
             )
@@ -232,6 +241,7 @@ def get_forecast(
         raise HTTPException(503, "Forecast data is unavailable") from None
 
     model = predict(history, minutes, pace)
+    model["metric"] = metric
     return {
         "mode": "pregame",
         "model": MODEL_VERSION,

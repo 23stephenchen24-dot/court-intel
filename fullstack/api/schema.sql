@@ -51,3 +51,6 @@ CREATE TABLE IF NOT EXISTS points_backtests (
 );
 
 ALTER TABLE game_player_status ADD COLUMN IF NOT EXISTS reported_status text;
+
+ALTER TABLE player_games ADD COLUMN IF NOT EXISTS rebounds integer CHECK (rebounds >= 0);
+ALTER TABLE player_games ADD COLUMN IF NOT EXISTS assists integer CHECK (assists >= 0);

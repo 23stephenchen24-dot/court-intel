@@ -41,3 +41,5 @@ python3 -m venv .venv
 Sync the slate, then run `python api/ingest_injuries.py OFFICIAL_NBA_PDF_URL` with the latest PDF listed on NBA.com’s injury-report page. The import uses only explicit designations matched to the game and player, and an older report cannot overwrite a newer one. A player absent from the report remains unverified in Court Intel. Reports currently require a manual import.
 
 The Probability Lab displays actual recent point totals, last-five and last-ten threshold counts, and average minutes. For game-specific views it excludes records on and after the selected date. Historical hit counts are descriptive and remain separate from the model’s forecast.
+
+The English dashboard supports PTS, REB, AST and PRA forecasts and game logs. Re-run the NBA season imports after upgrading an existing database to backfill rebounds and assists. PRA adds points, rebounds and assists from the same game. The Model Accuracy report currently evaluates PTS only.

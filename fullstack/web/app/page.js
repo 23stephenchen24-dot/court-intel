@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Schedule from "./schedule";
 import Accuracy from "./accuracy";
 import PlayerHistory from "./history";
+import { metrics } from "./metrics";
 
 const defaultPlayerId = 201939;
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
@@ -21,20 +22,20 @@ function activeSection() {
   return sections.some(([id]) => id === hash) ? hash : "daily";
 }
 
-function Distribution({ bins, line }) {
+function Distribution({ bins, line, label }) {
   const ceiling = Math.max(line + 2, ...bins.map(bin => bin.points + 2));
   const peak = Math.max(...bins.map(bin => bin.probability));
   const x = points => 28 + 580 * points / ceiling;
   const width = Math.max(2, 460 / ceiling);
   const ticks = Array.from({ length: 5 }, (_, index) => Math.round(index * ceiling / 4));
 
-  return <svg viewBox="0 0 640 200" role="img" aria-label="Points distribution with green bars above the target">
+  return <svg viewBox="0 0 640 200" role="img" aria-label={label + " distribution with highlighted bars above the target"}>
     <line x1="28" y1="168" x2="608" y2="168" stroke="#45566e" />
     {bins.map(bin => {
       const height = 125 * bin.probability / peak;
       return <rect key={bin.points} x={x(bin.points) - width / 2} y={168 - height}
-        width={width} height={height} rx="2" fill={bin.points > line ? "#65dfa4" : "#6688b4"}>
-        <title>{bin.points} pts · {percent.format(bin.probability)}</title>
+        width={width} height={height} rx="2" fill={bin.points > line ? "#d6fd70" : "#aa8cf0"}>
+        <title>{bin.points} · {percent.format(bin.probability)}</title>
       </rect>;
     })}
     <line x1={x(line)} x2={x(line)} y1="24" y2="168" stroke="#f4c776" strokeDasharray="5 4" />
@@ -52,6 +53,7 @@ export default function ProbabilityLab() {
   const [saved, setSaved] = useState([]);
   const [storageError, setStorageError] = useState(false);
   const [players, setPlayers] = useState(null);
+  const [metric, setMetric] = useState("PTS");
   const [selectedGame, setSelectedGame] = useState(null);
   const [gamePlayerId, setGamePlayerId] = useState(null);
   const [playerId, setPlayerId] = useState(null);
@@ -133,19 +135,21 @@ export default function ProbabilityLab() {
   const visiblePlayers = matchup ? matches : query.trim() ? matches.slice(0, 12) : section === "daily" ? featured : [];
 
   return <div className="shell">
-    <header><strong>COURT <span>INTEL</span></strong><small>Player Probability Engine</small></header>
+    <header><strong>COURT<span>INTEL</span></strong><small>NBA PLAYER ANALYTICS</small></header>
     <div className="layout">
       <nav aria-label="Site navigation">
         {sections.map(([id, label]) => <a key={id} href={"#" + id}
           aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>{label}</a>)}
       </nav>
       <main>
-        {section !== "schedule" && <h1 id={section === "accuracy" ? undefined : section}>{sections.find(([id]) => id === section)[1]}</h1>}
-        {section === "daily" && <div className="overview-grid">
-          <div className="panel"><small>Players loaded</small><strong>{players?.length ?? "—"}</strong></div>
-          <div className="panel"><small>Forecast metric</small><strong>Points (PTS)</strong></div>
-          <div className="panel"><small>Watchlist players</small><strong>{saved.length}</strong></div>
-        </div>}
+        {section === "daily" ? <section className="slate-intro" id="daily">
+          <div><p className="eyebrow">Court Intel / NBA</p>
+            <h1>Game day<span>.</span></h1>
+            <p>Browse the slate, check player form, and explore the numbers behind each forecast.</p>
+          </div>
+          <a href="#lab" onClick={() => setSection("lab")}>Open Probability Lab</a>
+        </section> : section !== "schedule" &&
+          <h1 id={section === "accuracy" ? undefined : section}>{sections.find(([id]) => id === section)[1]}</h1>}
         {["daily", "schedule"].includes(section) &&
           <Schedule selectedGame={selectedGame} onSelectGame={openGame} />}
         {section === "lab" && selectedGame && <p>
@@ -156,6 +160,7 @@ export default function ProbabilityLab() {
         {showsPicker && !players && !error && <p role="status">Loading players…</p>}
         {showsPicker && players?.length === 0 && <p role="status">No player data is available.</p>}
         {showsPicker && players?.length > 0 && <section className="panel player-picker">
+          {section === "daily" && <h2>Find a player</h2>}
           <label htmlFor="player-search">Search by player or team</label>
           <input id="player-search" type="search" placeholder={matchup ? `Player name, ${matchup.away}, or ${matchup.home}` : "e.g. Jokic or DEN"}
             value={query} onChange={event => setQuery(event.target.value)} />
@@ -174,9 +179,13 @@ export default function ProbabilityLab() {
             onClick={() => toggleSaved(selected.id)}>{saved.includes(selected.id) ? "Remove from watchlist" : "Add to watchlist"}</button>}
         </section>}
         {storageError && ["lab", "watchlist"].includes(section) && <p role="status">Browser storage is unavailable. Your watchlist will last until you close this page.</p>}
-        {section === "lab" && selected && <PlayerReplay key={(selectedGame?.id ?? "replay") + ":" + selected.id}
-          player={selected} selectedGame={selectedGame} />}
-        {section === "history" && selected && <PlayerHistory key={selected.id} player={selected} />}
+        {["lab", "history"].includes(section) && <div className="metric-switcher" role="group" aria-label="Player statistic">
+          {Object.entries(metrics).map(([code, definition]) => <button type="button" key={code}
+            aria-pressed={metric === code} title={definition.label} onClick={() => setMetric(code)}>{code}</button>)}
+        </div>}
+        {section === "lab" && selected && <PlayerReplay key={(selectedGame?.id ?? "replay") + ":" + selected.id + ":" + metric}
+          player={selected} selectedGame={selectedGame} metric={metric} />}
+        {section === "history" && selected && <PlayerHistory key={selected.id + ":" + metric} player={selected} metric={metric} />}
         {section === "accuracy" && <Accuracy />}
         {section === "watchlist" && <section className="panel">
           {watchlist.length === 0 ? <p>Your watchlist is empty. Add a player from the Probability Lab.</p>
@@ -191,13 +200,14 @@ export default function ProbabilityLab() {
   </div>;
 }
 
-function PlayerReplay({ player, selectedGame }) {
+function PlayerReplay({ player, selectedGame, metric }) {
+  const definition = metrics[metric];
   const endpoint = selectedGame
     ? "/api/games/" + selectedGame.id + "/forecasts/" + player.id
     : "/api/replays/" + player.id;
   const [baseline, setBaseline] = useState(null);
   const [replay, setReplay] = useState(null);
-  const [line, setLine] = useState(25.5);
+  const [line, setLine] = useState(definition.line);
   const [minutes, setMinutes] = useState(34);
   const [pace, setPace] = useState(100);
   const [closed, setClosed] = useState(false);
@@ -206,7 +216,7 @@ function PlayerReplay({ player, selectedGame }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    loadReplay(endpoint, controller.signal).then(data => {
+    loadReplay(endpoint + "?" + new URLSearchParams({ metric }), controller.signal).then(data => {
       setBaseline(data);
       setReplay(data);
       setMinutes(data.baseline_minutes);
@@ -228,7 +238,7 @@ function PlayerReplay({ player, selectedGame }) {
       }
     });
     return () => controller.abort();
-  }, [endpoint]);
+  }, [endpoint, metric]);
 
   useEffect(() => {
     if (!selectedGame) return;
@@ -245,7 +255,7 @@ function PlayerReplay({ player, selectedGame }) {
     setPending(true);
     setError("");
     try {
-      const params = new URLSearchParams({ minutes, pace });
+      const params = new URLSearchParams({ minutes, pace, metric });
       setReplay(await loadReplay(endpoint + "?" + params));
     } catch {
       setError("Could not update the scenario. The chart still shows the previous result.");
@@ -276,12 +286,14 @@ function PlayerReplay({ player, selectedGame }) {
         </>}</p>}
         {!replay && !error && <p role="status">Loading NBA game logs…</p>}
         {replay && <>
-          <section className="panel">
-            <p className="eyebrow">{replay.mode === "pregame" ? "Pregame forecast · Conditional on playing · PTS" : "Historical replay · PTS"}</p>
+          <section className="panel forecast-card">
+            <p className="eyebrow">{replay.mode === "pregame" ? "Pregame · If the player appears" : "Historical replay"} · {metric}</p>
             <h2>{replay.player.name}</h2>
             <p>{replay.game.date} · {replay.game.matchup}</p>
-            <label htmlFor="line">Points threshold <strong>{line}</strong></label>
-            <input id="line" type="range" min="0" max="80" step="0.5"
+            <label htmlFor="line">{definition.label} threshold
+              <input aria-label="Threshold value" type="number" min="0" max={definition.max} step="0.5" value={line}
+                onChange={event => setLine(Math.max(0, Math.min(definition.max, Number(event.target.value))))} /></label>
+            <input id="line" type="range" min="0" max={definition.max} step="0.5"
               value={line} onChange={event => setLine(Number(event.target.value))} />
             <div className="metrics" aria-live="polite">
               <div><span>Above threshold</span><strong>{chance(points => points > line)}</strong></div>
@@ -290,9 +302,9 @@ function PlayerReplay({ player, selectedGame }) {
             </div>
           </section>
           <section className="panel">
-            <h2>Points distribution</h2>
+            <h2>{definition.label} distribution</h2>
             <p>{replay.samples} prior games · {replay.scenario.minutes} min · {replay.scenario.pace}% relative pace</p>
-            <Distribution bins={replay.distribution} line={line} />
+            <Distribution bins={replay.distribution} line={line} label={definition.label} />
           </section>
           <form className="panel" id="scenario" onSubmit={applyScenario}>
             <h2>What-if simulator</h2>
@@ -312,7 +324,7 @@ function PlayerReplay({ player, selectedGame }) {
             <p>{replay.source} · Model {replay.model}</p>
             <p>The distribution uses games played before the selected date.</p>
             {replay.mode === "historical_replay"
-              ? <p>Actual result: {replay.game.actual_points} points.</p>
+              ? <p>Actual result: {replay.game.actual_value ?? "Unavailable"} ({metric}).</p>
               : <p>{replay.availability.status} · Source timestamp <time dateTime={replay.availability.verified_at}>
                   {new Date(replay.availability.verified_at).toLocaleString("en-US", { timeZone: "America/Chicago" })} CT
                 </time> · <a href={replay.availability.source_url}>View NBA source</a></p>}
@@ -320,7 +332,7 @@ function PlayerReplay({ player, selectedGame }) {
           </section>
         </>}
         <PlayerHistory key={replay?.game.date ?? selectedGame?.slateDate ?? "recent"}
-          player={player} before={replay?.game.date ?? selectedGame?.slateDate}
+          player={player} metric={metric} before={replay?.game.date ?? selectedGame?.slateDate}
           threshold={replay ? line : undefined} />
   </>;
 }

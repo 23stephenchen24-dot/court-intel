@@ -15,7 +15,7 @@ class GameLogTests(unittest.TestCase):
         self.row = {
             "PLAYER_ID": 7, "GAME_ID": "0022600001", "GAME_DATE": "2026-11-01T00:00:00",
             "PLAYER_NAME": "Test Player", "TEAM_ABBREVIATION": "SAS",
-            "MATCHUP": "SAS @ DAL", "PTS": 0, "MIN": 4.5,
+            "MATCHUP": "SAS @ DAL", "PTS": 0, "REB": 0, "AST": 0, "MIN": 4.5,
         }
 
     def test_zero_points_is_a_valid_result(self):
