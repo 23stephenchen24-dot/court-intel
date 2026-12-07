@@ -105,6 +105,28 @@ def list_players():
         raise HTTPException(503, "Player directory is unavailable") from None
 
 
+@app.get("/api/form")
+def get_recent_form(
+    before: date,
+    ids: Annotated[list[int], Query(min_length=1, max_length=80)],
+):
+    try:
+        with connect() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                """SELECT requested.player_id, ARRAY(
+                       SELECT points FROM player_games
+                       WHERE player_id = requested.player_id AND game_date < %s
+                       ORDER BY game_date DESC, game_id DESC LIMIT 5
+                   ) AS recent_points
+                   FROM unnest(CAST(%s AS bigint[])) AS requested(player_id)""",
+                (before, list(dict.fromkeys(ids))),
+            )
+            return {player_id: scores[::-1] for player_id, scores in cursor.fetchall()}
+    except (pg8000.dbapi.Error, OSError):
+        raise HTTPException(503, "Recent form is unavailable") from None
+
+
 @app.get("/api/players/{player_id}/history")
 def get_player_history(player_id: PLAYER_ID, before: date | None = None, metric: Metric = "PTS"):
     stat = STAT_SQL[metric]

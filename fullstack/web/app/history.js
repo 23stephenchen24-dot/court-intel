@@ -52,7 +52,7 @@ export default function PlayerHistory({ player, threshold, before, metric = "PTS
           const x = 30 + index * 60;
           const height = 130 * game.value / ceiling;
           return <g key={game.id}>
-            <rect x={x - 17} y={164 - height} width="34" height={height} rx="3" fill={game.value > line ? "#d6fd70" : "#aa8cf0"} />
+            <rect x={x - 17} y={164 - height} width="34" height={height} rx="3" fill={game.value > line ? "#8fc9b4" : "#aa8cf0"} />
             <text x={x} y={157 - height} textAnchor="middle" fill="#eaf0fa">{game.value}</text>
             <text x={x} y="182" textAnchor="middle" fill="#aec0d8">{game.date.slice(5)}</text>
           </g>;

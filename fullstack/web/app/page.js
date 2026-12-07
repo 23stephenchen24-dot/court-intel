@@ -14,6 +14,15 @@ const sections = [
   ["daily", "Daily Forecasts"], ["lab", "Probability Lab"], ["schedule", "Matchups"],
   ["history", "Player History"], ["accuracy", "Model Accuracy"], ["watchlist", "Watchlist"],
 ];
+const navIcons = {
+  daily: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
+  lab: "M5 4v16h14 M8 15l4-5 4 2 4-6",
+  schedule: "M3 6h18v14H3z M3 10h18 M8 3v4 M16 3v4",
+  history: "M4 5h16v15H4z M8 9h8 M8 13h8 M8 17h4",
+  accuracy: "M4 19h16 M7 15v-4 M12 15V5 M17 15V8",
+  watchlist: "M6 4h12v16l-6-4-6 4z",
+};
+
 const watchKey = "court-intel-watchlist";
 
 function activeSection() {
@@ -34,7 +43,7 @@ function Distribution({ bins, line, label }) {
     {bins.map(bin => {
       const height = 125 * bin.probability / peak;
       return <rect key={bin.points} x={x(bin.points) - width / 2} y={168 - height}
-        width={width} height={height} rx="2" fill={bin.points > line ? "#d6fd70" : "#aa8cf0"}>
+        width={width} height={height} rx="2" fill={bin.points > line ? "#8fc9b4" : "#aa8cf0"}>
         <title>{bin.points} · {percent.format(bin.probability)}</title>
       </rect>;
     })}
@@ -136,19 +145,17 @@ export default function ProbabilityLab() {
     <div className="layout">
       <nav aria-label="Site navigation">
         {sections.map(([id, label]) => <a key={id} href={"#" + id}
-          aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>{label}</a>)}
+          aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={navIcons[id]} /></svg>
+          <span>{label}</span>
+        </a>)}
       </nav>
       <main>
-        {section === "daily" ? <section className="slate-intro" id="daily">
-          <div><p className="eyebrow">Court Intel / NBA</p>
-            <h1>Game day<span>.</span></h1>
-            <p>Tap a listed player to open their published line, recent form, and model forecast.</p>
-          </div>
-          <a href="#lab" onClick={() => setSection("lab")}>Open Probability Lab</a>
-        </section> : section !== "schedule" &&
-          <h1 id={section === "accuracy" ? undefined : section}>{sections.find(([id]) => id === section)[1]}</h1>}
-        {["daily", "schedule"].includes(section) &&
-          <Schedule players={players} onSelectPlayer={openGamePlayer} />}
+        {["daily", "schedule"].includes(section)
+          ? <Schedule key={section} players={players} onSelectPlayer={openGamePlayer}
+              heading={section === "daily" ? "Daily Forecasts" : "Matchups"}
+              onOpenLab={() => { setSelectedGame(null); navigate("lab"); }} />
+          : <h1 id={section === "accuracy" ? undefined : section}>{sections.find(([id]) => id === section)[1]}</h1>}
         {section === "lab" && selectedGame && <p>
           Pregame matchup: {selectedGame.away} @ {selectedGame.home}{" "}
           <button type="button" onClick={() => navigate("schedule")}>Back to matchups</button>

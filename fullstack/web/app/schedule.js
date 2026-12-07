@@ -4,15 +4,45 @@ import { useEffect, useState } from "react";
 import { marketSlate } from "./market-slate";
 
 const tipoffTime = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/Chicago",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
+  timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
+const chipDate = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC", weekday: "short", month: "short", day: "numeric",
+});
+const teamColors = {
+  ATL: "#e03a3e", BOS: "#47a96e", BKN: "#ddd", CHA: "#28bec7", CHI: "#e84b61",
+  CLE: "#dc6d8a", DAL: "#64adff", DEN: "#ffc84b", DET: "#f16677", GSW: "#ffca58",
+  HOU: "#f15369", IND: "#fbc65a", LAC: "#f35f73", LAL: "#b28aff", MEM: "#7d9ad9",
+  MIA: "#f55587", MIL: "#62ae81", MIN: "#80c662", NOP: "#d8b07a", NYK: "#f99047",
+  OKC: "#5bc2ff", ORL: "#55aaff", PHI: "#64aaff", PHX: "#c19afa", POR: "#e8576d",
+  SAC: "#ad92df", SAS: "#c5cbd4", TOR: "#f95c79", UTA: "#c5adfb", WAS: "#ed6886",
+};
 
-export default function Schedule({ players, onSelectPlayer }) {
+function TeamMark({ team }) {
+  return <i className="team-mark" style={{ "--team-color": teamColors[team] }} aria-hidden="true" />;
+}
+
+function Sparkline({ points }) {
+  if (!points || points.length < 2) return null;
+  const low = Math.min(...points);
+  const range = Math.max(1, Math.max(...points) - low);
+  const path = points.map((value, index) => {
+    const x = 2 + index * 52 / (points.length - 1);
+    const y = 21 - (value - low) * 17 / range;
+    return `${x},${y}`;
+  }).join(" ");
+  const label = `Points in last ${points.length} games: ${points.join(", ")}`;
+  return <svg className="sparkline" viewBox="0 0 56 24" role="img" aria-label={label}>
+    <title>{label}</title>
+    <polyline points={path} />
+  </svg>;
+}
+
+export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }) {
   const [day, setDay] = useState("");
+  const [anchor, setAnchor] = useState("");
   const [slate, setSlate] = useState(null);
+  const [form, setForm] = useState({});
   const [error, setError] = useState(false);
 
   useEffect(() => {
@@ -23,67 +53,100 @@ export default function Schedule({ players, onSelectPlayer }) {
         if (!response.ok) throw new Error("Schedule unavailable");
         return response.json();
       })
-      .then(setSlate)
+      .then(data => {
+        setSlate(data);
+        if (!day) setAnchor(data.date);
+      })
       .catch(reason => {
         if (reason.name !== "AbortError") setError(true);
       });
     return () => controller.abort();
   }, [day]);
 
-  function selectDay(event) {
-    event.preventDefault();
-    const requested = new FormData(event.currentTarget).get("day");
-    if (!requested || requested === (day || slate?.date)) return;
+  const groups = (slate?.games ?? []).map(game => {
+    const entries = slate.date === marketSlate.date ? marketSlate.games[game.away + "@" + game.home] ?? [] : [];
+    const rows = entries.flatMap(([name, lines]) => {
+      const player = players?.find(item => item.name === name &&
+        (item.team === game.away || item.team === game.home));
+      return player ? [{ player, lines }] : [];
+    });
+    return { game, rows, hasEntries: entries.length > 0 };
+  });
+  const listed = groups.flatMap(group => group.rows);
+  const formQuery = new URLSearchParams();
+  if (listed.length) {
+    formQuery.set("before", slate.date);
+    for (const { player } of listed) formQuery.append("ids", player.id);
+  }
+  const formKey = formQuery.toString();
+
+  useEffect(() => {
+    if (!formKey) return;
+    const controller = new AbortController();
+    fetch("/api/form?" + formKey, { signal: controller.signal, cache: "no-store" })
+      .then(response => response.ok ? response.json() : {})
+      .then(setForm)
+      .catch(() => {});
+    return () => controller.abort();
+  }, [formKey]);
+
+  function selectDay(requested) {
+    if (requested === (day || slate?.date)) return;
     setSlate(null);
+    setForm({});
     setError(false);
     setDay(requested);
   }
 
-  return <section className="panel" id="schedule">
-    <h2>NBA Schedule</h2>
-    <form onSubmit={selectDay}>
-      <label htmlFor="schedule-date">Game date (Central Time)</label>
-      <div className="actions">
-        <input key={day || slate?.date || ""} id="schedule-date" name="day" type="date"
-          defaultValue={day || slate?.date || ""} required />
-        <button type="submit">Find games</button>
+  const dates = anchor ? [-2, -1, 0, 1, 2].map(offset => {
+    const stamp = new Date(anchor + "T12:00:00Z");
+    stamp.setUTCDate(stamp.getUTCDate() + offset);
+    return { value: stamp.toISOString().slice(0, 10), label: offset === 0 ? "Today" : chipDate.format(stamp), full: chipDate.format(stamp) };
+  }) : [];
+  const kpis = [
+    ["Games", slate?.synced_at ? groups.length : "—"],
+    ["Listed players", players && slate?.synced_at ? listed.length : "—"],
+    ["Published lines", players && slate?.synced_at ? listed.reduce((total, row) => total + Object.keys(row.lines).length, 0) : "—"],
+  ];
+
+  return <section id="schedule">
+    <div className="slate-toolbar">
+      <h1>{heading}</h1>
+      <div className="date-pills" role="group" aria-label="Game dates (Central Time)">
+        {dates.map(({ value, label, full }) => <button key={value} type="button"
+          aria-label={label === "Today" ? "Today, " + full : full}
+          aria-pressed={(day || slate?.date || anchor) === value}
+          onClick={() => selectDay(value)}>{label}</button>)}
       </div>
-    </form>
+      <a className="primary-cta" href="#lab" onClick={event => { event.preventDefault(); onOpenLab(); }}>Open Probability Lab</a>
+    </div>
+    <dl className="slate-kpis">{kpis.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     {error && <p role="alert">Could not load the schedule. Try again shortly.</p>}
     {!slate && !error && <p role="status">Loading schedule…</p>}
     {slate && <>
-      {slate.synced_at === null
-        ? <p role="status">The schedule for this date has not been synced.</p>
-        : slate.games.length === 0
-          ? <p role="status">The NBA lists no games for this date.</p>
-          : <ul className="schedule-list slate-grid">
-              {slate.games.map(game => {
-                const listed = slate.date === marketSlate.date
-                  ? marketSlate.games[game.away + "@" + game.home] ?? [] : [];
-                const rows = listed.flatMap(([name, lines]) => {
-                  const player = players?.find(item => item.name === name &&
-                    (item.team === game.away || item.team === game.home));
-                  return player ? [{ player, lines }] : [];
-                });
-                return <li key={game.id}>
-                  <div className="game-meta"><time dateTime={game.tipoff}>{tipoffTime.format(new Date(game.tipoff))} CT</time>
-                    <span>{game.status_code === 1 && /\d.* ET$/.test(game.status_text) ? "Scheduled" : game.status_text}</span></div>
-                  <strong className="game-teams"><span>{game.away}</span><small>@</small><span>{game.home}</span></strong>
-                  {players == null && listed.length > 0 ? <p>Loading player data…</p>
-                    : rows.length > 0 ? <ul className="market-players" aria-label={game.away + " at " + game.home + " players"}>
-                    {rows.map(({ player, lines }) => <li key={player.id}>
-                      <button type="button" className="market-player"
-                        onClick={() => onSelectPlayer({ ...game, slateDate: slate.date }, player.id, lines)}>
-                        <strong>{player.name}</strong><small>{player.team}</small>
-                        <span>{Object.entries(lines).map(([code, line]) => `${code} ${line}`).join(" · ")}</span>
-                      </button>
-                    </li>)}
-                  </ul> : <p>No verified market snapshot for this matchup.</p>}
-                </li>;
-              })}
-            </ul>}
-      <p className="schedule-sources"><a href={"https://www.nba.com/games?date=" + slate.date}>Official NBA schedule</a>
-        {slate.date === marketSlate.date && <> · <a href={marketSlate.url}>{marketSlate.source} snapshot</a></>}
+      {slate.synced_at === null ? <p role="status">The schedule for this date has not been synced.</p>
+        : groups.length === 0 ? <p role="status">The NBA lists no games for this date.</p>
+        : <ul className="schedule-list slate-grid">
+          {groups.map(({ game, rows, hasEntries }) => <li key={game.id}>
+            <div className="game-meta"><time dateTime={game.tipoff}>{tipoffTime.format(new Date(game.tipoff))} CT</time>
+              <span className="data-pill">{game.status_code === 1 && /\d.* ET$/.test(game.status_text) ? "Scheduled" : game.status_text}</span></div>
+            <strong className="game-teams"><TeamMark team={game.away} />{game.away}<small>@</small><TeamMark team={game.home} />{game.home}</strong>
+            {players == null && hasEntries ? <p>Loading player data…</p>
+              : rows.length > 0 ? <ul className="market-players" aria-label={game.away + " at " + game.home + " players"}>
+                {rows.map(({ player, lines }) => <li key={player.id}>
+                  <button type="button" className="market-player"
+                    onClick={() => onSelectPlayer({ ...game, slateDate: slate.date }, player.id, lines)}>
+                    <strong><TeamMark team={player.team} />{player.name}</strong>
+                    <Sparkline points={form[player.id]} />
+                    <span className="market-lines">{Object.entries(lines).map(([code, line]) =>
+                      <span className="data-pill" key={code}>{code} {line}</span>)}</span>
+                  </button>
+                </li>)}
+              </ul> : <p>No verified market snapshot for this matchup.</p>}
+          </li>)}
+        </ul>}
+      <p className="schedule-sources"><a href={"https://www.nba.com/games?date=" + slate.date}>NBA schedule</a>
+        {slate.date === marketSlate.date && <> · <a href={marketSlate.url}>{marketSlate.source} snapshot</a> · Sparklines show recent points</>}
       </p>
     </>}
   </section>;
