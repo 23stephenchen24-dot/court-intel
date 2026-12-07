@@ -1,13 +1,15 @@
 import json
 from datetime import date
+from threading import Lock
 from typing import Annotated
 
 import pg8000.dbapi
+from requests.exceptions import RequestException
 from fastapi import FastAPI, HTTPException, Path, Query
 
 from db import connect
 from model import MAX_SAMPLES, MIN_SAMPLES, MODEL_VERSION, historical_distribution
-from schedule import today
+from schedule import sync_schedule, today
 
 app = FastAPI(title="Court Intel API", version="0.1.0")
 PLAYER_ID = Annotated[int, Path(gt=0, le=2_147_483_647)]
@@ -33,23 +35,37 @@ def get_points_backtest():
     return {**json.loads(row[0]), "generated_at": row[1]}
 
 
+schedule_sync_lock = Lock()
+
+
+def read_schedule(slate_date):
+    with connect() as connection:
+        cursor = connection.cursor()
+        cursor.execute(
+            """SELECT sync.synced_at, game.game_id, game.tipoff_utc,
+                      game.away_team, game.home_team, game.status_code, game.status_text
+               FROM schedule_syncs AS sync
+               LEFT JOIN scheduled_games AS game USING (slate_date)
+               WHERE sync.slate_date = %s
+               ORDER BY game.tipoff_utc, game.game_id""",
+            (slate_date,),
+        )
+        return cursor.fetchall()
+
+
 @app.get("/api/schedule")
 def get_schedule(day: date | None = None):
-    slate_date = day if day is not None else today()
+    current_day = today()
+    slate_date = current_day if day is None else day
     try:
-        with connect() as connection:
-            cursor = connection.cursor()
-            cursor.execute(
-                """SELECT sync.synced_at, game.game_id, game.tipoff_utc,
-                          game.away_team, game.home_team, game.status_code, game.status_text
-                   FROM schedule_syncs AS sync
-                   LEFT JOIN scheduled_games AS game USING (slate_date)
-                   WHERE sync.slate_date = %s
-                   ORDER BY game.tipoff_utc, game.game_id""",
-                (slate_date,),
-            )
-            rows = cursor.fetchall()
-    except (pg8000.dbapi.Error, OSError):
+        rows = read_schedule(slate_date)
+        if not rows and slate_date == current_day:
+            with schedule_sync_lock:
+                rows = read_schedule(slate_date)
+                if not rows:
+                    sync_schedule(slate_date)
+                    rows = read_schedule(slate_date)
+    except (pg8000.dbapi.Error, OSError, RequestException, ValueError, KeyError, TypeError):
         raise HTTPException(503, "Schedule data is unavailable") from None
 
     return {

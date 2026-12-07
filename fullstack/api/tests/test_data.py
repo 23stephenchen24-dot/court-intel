@@ -1,10 +1,12 @@
 import unittest
+from unittest.mock import patch
 from datetime import date
 
 import pandas as pd
 
 from backtest import evaluate, evaluate_calibration
 from ingest import normalize_games
+from main import get_schedule
 from schedule import normalize_schedule
 
 
@@ -36,6 +38,18 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(normalize_schedule(board, day), [])
         with self.assertRaisesRegex(ValueError, "different league or date"):
             normalize_schedule(board, date(2026, 8, 16))
+
+    def test_missing_today_is_synced_and_empty_result_is_cached(self):
+        day = date(2026, 12, 7)
+        empty_slate = [("synced", None, None, None, None, None, None)]
+        with (patch("main.today", return_value=day),
+              patch("main.read_schedule", side_effect=[[], [], empty_slate, empty_slate]),
+              patch("main.sync_schedule") as sync):
+            first = get_schedule()
+            self.assertEqual(first, get_schedule(day))
+            self.assertEqual(first["games"], [])
+            self.assertIsNotNone(first["synced_at"])
+            sync.assert_called_once_with(day)
 
 
 class BacktestTests(unittest.TestCase):

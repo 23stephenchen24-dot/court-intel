@@ -33,3 +33,5 @@ python3 -m venv .venv
 ## 数据回归测试
 
 在 `fullstack` 目录运行 `PYTHONPATH=api .venv/bin/python -m unittest discover -s api/tests`。使用少量测试样例检查逐场记录、空赛程和回测时间切分，无需数据库或网络。实际数据验证请另外执行导入、赛程同步和回测命令。
+
+首次打开当天赛程时，如果当天记录尚未同步，API 会按美国中部日期向 NBA 请求并保存结果。历史或未来日期仍使用已同步记录。当天同步失败时可刷新重试。

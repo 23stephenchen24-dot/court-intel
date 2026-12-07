@@ -51,20 +51,17 @@ def normalize_schedule(board, slate_date):
     return rows
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Sync the verified NBA schedule for one date.")
-    parser.add_argument("--date", type=date.fromisoformat, default=today())
-    args = parser.parse_args()
-    rows = normalize_schedule(fetch_schedule(args.date), args.date)
+def sync_schedule(slate_date):
+    rows = normalize_schedule(fetch_schedule(slate_date), slate_date)
     with connect() as connection:
         cursor = connection.cursor()
         cursor.execute(Path(__file__).with_name("schema.sql").read_text())
         cursor.execute(
             """INSERT INTO schedule_syncs (slate_date, synced_at) VALUES (%s, now())
                ON CONFLICT (slate_date) DO UPDATE SET synced_at = EXCLUDED.synced_at""",
-            (args.date,),
+            (slate_date,),
         )
-        cursor.execute("DELETE FROM scheduled_games WHERE slate_date = %s", (args.date,))
+        cursor.execute("DELETE FROM scheduled_games WHERE slate_date = %s", (slate_date,))
         if rows:
             cursor.executemany(
                 """INSERT INTO scheduled_games
@@ -72,7 +69,15 @@ def main():
                    VALUES (%s, %s, %s, %s, %s, %s, %s)""",
                 rows,
             )
-    print(f"Synced {len(rows)} official NBA games for {args.date}")
+    return len(rows)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Sync the verified NBA schedule for one date.")
+    parser.add_argument("--date", type=date.fromisoformat, default=today())
+    args = parser.parse_args()
+    count = sync_schedule(args.date)
+    print(f"Synced {count} official NBA games for {args.date}")
 
 
 if __name__ == "__main__":
