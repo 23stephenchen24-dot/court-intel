@@ -4,6 +4,10 @@ on:
     - cron: '17 * * * *'
     - cron: '37 13 * * *'
   workflow_dispatch:
+    inputs:
+      nba_snapshot:
+        description: "Optional official NBA daily snapshot for a manual recovery"
+        type: string
 
 permissions:
   contents: read
@@ -30,12 +34,12 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - name: Sync player game logs
-        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '37 13 * * *'
+        if: (github.event_name == 'workflow_dispatch' && inputs.nba_snapshot == '') || github.event.schedule == '37 13 * * *'
         run: |
           test -n "$DATABASE_URL" || { echo 'Configure COURT_INTEL_DATABASE_URL first.'; exit 1; }
           python -c 'import ingest, sys; from schedule import today; day = today(); year = day.year - (day.month < 10); sys.argv = ["ingest.py", "--season", f"{year}-{(year+1)%100:02}"]; ingest.main()'
       - name: Refresh recent results and upcoming schedule
-        if: ${{ !cancelled() && github.event.schedule != '37 13 * * *' }}
+        if: ${{ !cancelled() && inputs.nba_snapshot == '' && github.event.schedule != '37 13 * * *' }}
         run: |
           test -n "$DATABASE_URL" || { echo 'Configure COURT_INTEL_DATABASE_URL first.'; exit 1; }
           python - <<'PY'
@@ -54,4 +58,35 @@ jobs:
                   print(f"{day}: sync failed ({type(error).__name__})", flush=True)
           if failures:
               raise SystemExit(1)
+          PY
+
+      - name: Import verified daily NBA snapshot
+        if: inputs.nba_snapshot != ''
+        env:
+          NBA_SNAPSHOT: ${{ inputs.nba_snapshot }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from datetime import date
+
+          import pandas as pd
+
+          from ingest import normalize_games, store_player_games
+          from schedule import normalize_schedule, store_schedule
+
+          snapshot = json.loads(os.environ["NBA_SNAPSHOT"])
+          day = date.fromisoformat(snapshot["date"])
+          games = normalize_schedule(snapshot["board"], day)
+          finals = {row[1]: row[3:5] for row in games if row[5] == 3}
+          columns = ("PLAYER_ID", "GAME_ID", "GAME_DATE", "PLAYER_NAME", "TEAM_ABBREVIATION",
+                     "MATCHUP", "PTS", "REB", "AST", "MIN")
+          rows = normalize_games(pd.DataFrame(snapshot["rows"], columns=columns))
+          if any(row[2] != day or row[4] not in finals.get(row[1], ()) for row in rows):
+              raise ValueError("The player logs do not match the completed schedule")
+          if {row[1] for row in rows} != finals.keys():
+              raise ValueError("The snapshot is missing player logs for a completed game")
+          store_player_games(rows)
+          store_schedule(day, snapshot["board"])
+          print(f"Imported {len(rows)} player game logs and {len(games)} games for {day}")
           PY
