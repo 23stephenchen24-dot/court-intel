@@ -54,14 +54,7 @@ def normalize_games(frame, requested_player_id=None):
     return rows
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Import NBA regular season player games.")
-    parser.add_argument("--player-id", type=int, help="Limit the import to one NBA player ID")
-    parser.add_argument("--season", default="2025-26")
-    args = parser.parse_args()
-    frame = fetch_games(args.player_id, args.season)
-    rows = normalize_games(frame, args.player_id)
-
+def store_player_games(rows):
     with connect() as connection:
         cursor = connection.cursor()
         cursor.execute(Path(__file__).with_name("schema.sql").read_text())
@@ -81,6 +74,17 @@ def main():
                         ingested_at = now()""",
                 tuple(value for row in batch for value in row),
             )
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Import NBA regular season player games.")
+    parser.add_argument("--player-id", type=int, help="Limit the import to one NBA player ID")
+    parser.add_argument("--season", default="2025-26")
+    args = parser.parse_args()
+    frame = fetch_games(args.player_id, args.season)
+    rows = normalize_games(frame, args.player_id)
+
+    store_player_games(rows)
     player_count = len({row[0] for row in rows})
     print(f"Imported {len(rows)} NBA player-game rows for {player_count} players ({args.season})")
 

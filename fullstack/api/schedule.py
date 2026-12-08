@@ -63,7 +63,11 @@ def normalize_schedule(board, slate_date):
 
 
 def sync_schedule(slate_date):
-    rows = normalize_schedule(fetch_schedule(slate_date), slate_date)
+    return store_schedule(slate_date, fetch_schedule(slate_date))
+
+
+def store_schedule(slate_date, board):
+    rows = normalize_schedule(board, slate_date)
     with connect() as connection:
         cursor = connection.cursor()
         cursor.execute(Path(__file__).with_name("schema.sql").read_text())
