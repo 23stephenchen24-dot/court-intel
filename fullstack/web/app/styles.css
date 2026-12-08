@@ -150,9 +150,11 @@ nav svg { width: 1.05rem; height: 1.05rem; flex: 0 0 auto; fill: none; stroke: c
 
 .final-score { font-size: 1.2rem; font-weight: 750; font-variant-numeric: tabular-nums; }
 .final-score span { opacity: .55; margin-inline: .25em; }
-.final-box summary { cursor: pointer; }
 .box-table { overflow-x: auto; margin-top: 1rem; }
 .box-table table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
 .box-table caption { text-align: left; font-weight: 700; margin-bottom: .4rem; }
 .box-table th, .box-table td { padding: .35rem; border-bottom: 1px solid rgba(255,255,255,.08); text-align: right; }
 .box-table th:first-child { text-align: left; }
+.game-box-page { max-width: 1100px; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
+.game-box-page .box-table { padding: 1rem; }
+.game-box-page .box-table th:first-child { white-space: nowrap; }

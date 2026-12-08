@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { marketChances, marketSlate } from "./market-slate";
 import MarketChances from "./market-chances";
 
@@ -82,52 +83,12 @@ function UpcomingGames({ anchor, onSelectDay }) {
   </section>;
 }
 
-function FinalBoxScore({ game }) {
-  const [opened, setOpened] = useState(false);
-  const [players, setPlayers] = useState(null);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    if (!opened) return;
-    const controller = new AbortController();
-    fetch(`/api/games/${game.id}/box-score`, { signal: controller.signal, cache: "no-store" })
-      .then(response => {
-        if (!response.ok) throw new Error("Box score unavailable");
-        return response.json();
-      })
-      .then(setPlayers)
-      .catch(reason => { if (reason.name !== "AbortError") setError(true); });
-    return () => controller.abort();
-  }, [game.id, opened]);
-
-  return <details className="final-box" onToggle={event => {
-    if (event.currentTarget.open && !opened) setOpened(true);
-  }}>
-    <summary>Player box score</summary>
-    {error ? <p role="alert">Could not load the box score.</p>
-      : players === null ? <p role="status">Loading box score…</p>
-      : players.length === 0 ? <p>Player stats have not been synced yet.</p>
-      : [game.away, game.home].map(team => {
-        const roster = players.filter(player => player.team === team);
-        return <div className="box-table" key={team}>
-          <table>
-            <caption>{team} player stats</caption>
-            <thead><tr>{["Player", "MIN", "PTS", "REB", "AST", "PRA"].map(label =>
-              <th scope="col" key={label}>{label}</th>)}</tr></thead>
-            <tbody>{roster.map(player => <tr key={player.id}>
-              <th scope="row">{player.name}</th>
-              <td>{player.minutes.toFixed(1)}</td><td>{player.points}</td>
-              <td>{player.rebounds ?? "—"}</td><td>{player.assists ?? "—"}</td><td>{player.pra ?? "—"}</td>
-            </tr>)}</tbody>
-          </table>
-          {roster.length === 0 && <p>Team stats have not been synced yet.</p>}
-        </div>;
-      })}
-  </details>;
-}
-
 export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }) {
   const [day, setDay] = useState("");
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("day");
+    if (/^\d{4}-\d{2}-\d{2}$/.test(requested ?? "")) setDay(requested);
+  }, []);
   const [anchor, setAnchor] = useState("");
   const [slate, setSlate] = useState(null);
   const [form, setForm] = useState({});
@@ -145,7 +106,7 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
       })
       .then(data => {
         setSlate(data);
-        if (!day) setAnchor(data.date);
+        setAnchor(data.today ?? data.date);
       })
       .catch(reason => {
         if (reason.name !== "AbortError") setError(true);
@@ -243,7 +204,7 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
               <p className="final-score">{game.away_score != null && game.home_score != null
                 ? <>{game.away} {game.away_score} <span>–</span> {game.home_score} {game.home}</>
                 : "Final score has not been synced yet."}</p>
-              <FinalBoxScore game={game} />
+              <Link className="primary-cta" href={`/games/${game.id}?day=${slate.date}`}>View box score</Link>
             </> : players == null && hasEntries ? <p>Loading player data…</p>
               : rows.length > 0 ? <ul className="market-players" aria-label={game.away + " at " + game.home + " players"}>
                 {rows.map(({ player, lines }) => {

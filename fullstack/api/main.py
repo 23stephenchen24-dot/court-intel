@@ -2,11 +2,14 @@ import json
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from threading import Lock
+from functools import lru_cache
 from typing import Annotated, Literal
 
 import pg8000.dbapi
 from requests.exceptions import RequestException
 from fastapi import FastAPI, HTTPException, Path, Query
+
+from nba_api.live.nba.endpoints import boxscore
 
 from db import connect
 from model import MAX_SAMPLES, MIN_SAMPLES, MODEL_VERSION, RECENCY_DECAY, historical_distribution
@@ -89,6 +92,7 @@ def get_schedule(day: date | None = None):
 
     return {
         "date": slate_date,
+        "today": current_day,
         "synced_at": rows[0][0] if rows else None,
         "games": [
             {"id": game_id, "tipoff": tipoff, "away": away, "home": home,
@@ -126,6 +130,47 @@ def get_box_score(game_id: Annotated[str, Path(pattern=r"^[0-9]{10}$")]):
          "pra": pts + reb + ast if reb is not None and ast is not None else None}
         for player_id, name, team, minutes, pts, reb, ast in rows
     ]
+
+
+BOX_SCORE_FIELDS = {
+    "minutes": "minutes", "points": "points", "rebounds": "reboundsTotal",
+    "assists": "assists", "fgm": "fieldGoalsMade", "fga": "fieldGoalsAttempted",
+    "ftm": "freeThrowsMade", "fta": "freeThrowsAttempted", "steals": "steals",
+    "blocks": "blocks", "turnovers": "turnovers", "fouls": "foulsPersonal",
+}
+
+
+@lru_cache(maxsize=128)
+def read_final_game(game_id):
+    game = boxscore.BoxScore(game_id, timeout=8).get_dict()["game"]
+    if game["gameId"] != game_id:
+        raise ValueError("NBA returned a different game")
+    if game["gameStatus"] != 3:
+        raise HTTPException(404, "Final box score is not available")
+    teams = []
+    for side in ("awayTeam", "homeTeam"):
+        team = game[side]
+        players = []
+        for player in team["players"]:
+            if player["played"] != "1":
+                continue
+            stats = {key: player["statistics"][source] for key, source in BOX_SCORE_FIELDS.items()}
+            players.append({
+                "id": player["personId"], "name": player["name"], **stats,
+                "pra": stats["points"] + stats["rebounds"] + stats["assists"],
+            })
+        if not players:
+            raise ValueError("NBA returned an empty final box score")
+        teams.append({"code": team["teamTricode"], "score": team["score"], "players": players})
+    return {"id": game_id, "status": game["gameStatusText"], "teams": teams}
+
+
+@app.get("/api/games/{game_id}/final-stats")
+def get_final_stats(game_id: Annotated[str, Path(pattern=r"^[0-9]{10}$")]):
+    try:
+        return read_final_game(game_id)
+    except (RequestException, OSError, KeyError, TypeError, ValueError):
+        raise HTTPException(503, "Official NBA box score is unavailable") from None
 
 
 @app.get("/api/players")
