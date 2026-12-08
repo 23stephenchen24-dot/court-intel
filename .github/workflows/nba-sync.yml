@@ -1,0 +1,57 @@
+name: Sync NBA data
+on:
+  schedule:
+    - cron: '17 * * * *'
+    - cron: '37 13 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nba-data-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.COURT_INTEL_DATABASE_URL }}
+    defaults:
+      run:
+        working-directory: fullstack/api
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fullstack
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Sync player game logs
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '37 13 * * *'
+        run: |
+          test -n "$DATABASE_URL" || { echo 'Configure COURT_INTEL_DATABASE_URL first.'; exit 1; }
+          python -c 'import ingest, sys; from schedule import today; day = today(); year = day.year - (day.month < 10); sys.argv = ["ingest.py", "--season", f"{year}-{(year+1)%100:02}"]; ingest.main()'
+      - name: Refresh recent results and upcoming schedule
+        if: ${{ !cancelled() && github.event.schedule != '37 13 * * *' }}
+        run: |
+          test -n "$DATABASE_URL" || { echo 'Configure COURT_INTEL_DATABASE_URL first.'; exit 1; }
+          python - <<'PY'
+          from datetime import timedelta
+
+          from schedule import sync_schedule, today
+
+          anchor = today()
+          failures = []
+          for offset in range(-2, 6):
+              day = anchor + timedelta(days=offset)
+              try:
+                  print(f"{day}: synced {sync_schedule(day)} NBA games", flush=True)
+              except Exception as error:
+                  failures.append(day)
+                  print(f"{day}: sync failed ({type(error).__name__})", flush=True)
+          if failures:
+              raise SystemExit(1)
+          PY

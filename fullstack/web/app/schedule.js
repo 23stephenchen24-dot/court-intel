@@ -82,6 +82,50 @@ function UpcomingGames({ anchor, onSelectDay }) {
   </section>;
 }
 
+function FinalBoxScore({ game }) {
+  const [opened, setOpened] = useState(false);
+  const [players, setPlayers] = useState(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    if (!opened) return;
+    const controller = new AbortController();
+    fetch(`/api/games/${game.id}/box-score`, { signal: controller.signal, cache: "no-store" })
+      .then(response => {
+        if (!response.ok) throw new Error("Box score unavailable");
+        return response.json();
+      })
+      .then(setPlayers)
+      .catch(reason => { if (reason.name !== "AbortError") setError(true); });
+    return () => controller.abort();
+  }, [game.id, opened]);
+
+  return <details className="final-box" onToggle={event => {
+    if (event.currentTarget.open && !opened) setOpened(true);
+  }}>
+    <summary>Player box score</summary>
+    {error ? <p role="alert">Could not load the box score.</p>
+      : players === null ? <p role="status">Loading box score…</p>
+      : players.length === 0 ? <p>Player stats have not been synced yet.</p>
+      : [game.away, game.home].map(team => {
+        const roster = players.filter(player => player.team === team);
+        return <div className="box-table" key={team}>
+          <table>
+            <caption>{team} player stats</caption>
+            <thead><tr>{["Player", "MIN", "PTS", "REB", "AST", "PRA"].map(label =>
+              <th scope="col" key={label}>{label}</th>)}</tr></thead>
+            <tbody>{roster.map(player => <tr key={player.id}>
+              <th scope="row">{player.name}</th>
+              <td>{player.minutes.toFixed(1)}</td><td>{player.points}</td>
+              <td>{player.rebounds ?? "—"}</td><td>{player.assists ?? "—"}</td><td>{player.pra ?? "—"}</td>
+            </tr>)}</tbody>
+          </table>
+          {roster.length === 0 && <p>Team stats have not been synced yet.</p>}
+        </div>;
+      })}
+  </details>;
+}
+
 export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }) {
   const [day, setDay] = useState("");
   const [anchor, setAnchor] = useState("");
@@ -117,7 +161,7 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
   }, []);
 
   const groups = (slate?.games ?? []).map(game => {
-    const entries = slate.date === marketSlate.date ? marketSlate.games[game.away + "@" + game.home] ?? [] : [];
+    const entries = game.status_code !== 3 && slate.date === marketSlate.date ? marketSlate.games[game.away + "@" + game.home] ?? [] : [];
     const rows = entries.flatMap(([name, lines]) => {
       const player = players?.find(item => item.name === name &&
         (item.team === game.away || item.team === game.home));
@@ -195,7 +239,12 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
             <div className="game-meta"><time dateTime={game.tipoff}>{tipoffTime.format(new Date(game.tipoff))} CT</time>
               <span className="data-pill">{game.status_code === 1 && /\d.* ET$/.test(game.status_text) ? "Scheduled" : game.status_text}</span></div>
             <strong className="game-teams"><TeamMark team={game.away} />{game.away}<small>@</small><TeamMark team={game.home} />{game.home}</strong>
-            {players == null && hasEntries ? <p>Loading player data…</p>
+            {game.status_code === 3 ? <>
+              <p className="final-score">{game.away_score != null && game.home_score != null
+                ? <>{game.away} {game.away_score} <span>–</span> {game.home_score} {game.home}</>
+                : "Final score has not been synced yet."}</p>
+              <FinalBoxScore game={game} />
+            </> : players == null && hasEntries ? <p>Loading player data…</p>
               : rows.length > 0 ? <ul className="market-players" aria-label={game.away + " at " + game.home + " players"}>
                 {rows.map(({ player, lines }) => {
                   const pregame = game.status_code === 1 && now < Date.parse(game.tipoff);

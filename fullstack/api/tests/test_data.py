@@ -47,14 +47,28 @@ class ScheduleTests(unittest.TestCase):
             "awayTeam": {"teamTricode": ""}, "homeTeam": {"teamTricode": ""},
         }
         board = {"gameDate": day.isoformat(), "leagueId": "00", "games": [game]}
-        self.assertEqual(normalize_schedule(board, day)[0][3:], ("TBD", "TBD", 1, "NBA Cup · Teams TBD"))
+        self.assertEqual(normalize_schedule(board, day)[0][3:], ("TBD", "TBD", 1, "NBA Cup · Teams TBD", None, None))
         game["gameLabel"] = ""
         with self.assertRaisesRegex(ValueError, "invalid matchup"):
             normalize_schedule(board, day)
 
+    def test_final_score_comes_from_official_team_totals(self):
+        day = date(2026, 12, 7)
+        game = {
+            "gameId": "0022600001", "gameTimeUTC": "2026-12-08T01:00:00Z", "gameStatus": 3,
+            "gameStatusText": "Final",
+            "awayTeam": {"teamTricode": "GSW", "score": 105},
+            "homeTeam": {"teamTricode": "NOP", "score": 113},
+        }
+        board = {"gameDate": day.isoformat(), "leagueId": "00", "games": [game]}
+        self.assertEqual(normalize_schedule(board, day)[0][-2:], (105, 113))
+        del game["homeTeam"]["score"]
+        with self.assertRaisesRegex(ValueError, "invalid final score"):
+            normalize_schedule(board, day)
+
     def test_missing_today_is_synced_and_empty_result_is_cached(self):
         day = date(2026, 12, 7)
-        empty_slate = [("synced", None, None, None, None, None, None)]
+        empty_slate = [("synced", None, None, None, None, None, None, None, None)]
         with (patch("main.today", return_value=day),
               patch("main.read_schedule", side_effect=[[], [], empty_slate, empty_slate]),
               patch("main.sync_schedule") as sync):

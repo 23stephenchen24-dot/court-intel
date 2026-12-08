@@ -45,3 +45,9 @@ The Probability Lab displays actual recent point totals, last-five and last-ten 
 The English dashboard supports PTS, REB, AST and PRA forecasts and game logs. Re-run the NBA season imports after upgrading an existing database to backfill rebounds and assists. PRA adds points, rebounds and assists from the same game. The Model Accuracy report currently evaluates PTS only.
 
 The game board shows players and supported lines from a dated DraftKings Network public snapshot. Entries are checked against the NBA matchup and local player team data. Snapshots are not live and are never reused for a different date. Alternate lines such as 25+ open at the equivalent 24.5 threshold while retaining their publisher’s notation.
+
+### 公开站数据同步
+
+GitHub Actions 的 `Sync NBA data` 每小时刷新前两天、当天和未来五天的赛程及完赛比分，每天 13:37 UTC 导入当前赛季常规赛球员数据。同步以美国中部时间计算赛程日期，每次同步可以重复执行。NBA 请求失败会在 Actions 中标记失败，数据库保留此前成功写入的数据。
+
+工作流文件需要放在 GitHub 仓库的默认分支，运行时检出 Render 所使用的 `fullstack` 分支。在仓库 **Settings → Secrets and variables → Actions** 添加 `COURT_INTEL_DATABASE_URL`，值为 Render Postgres 的 **External Database URL**。可从 **Actions → Sync NBA data → Run workflow** 手动验证一次。比赛结束后的球员统计随常规赛日志导入，数据还没同步时，网页会明确提示。伤病报告和盘口快照仍按原有流程导入。

@@ -48,7 +48,9 @@ def read_schedule(slate_date):
         cursor = connection.cursor()
         cursor.execute(
             """SELECT sync.synced_at, game.game_id, game.tipoff_utc,
-                      game.away_team, game.home_team, game.status_code, game.status_text
+                      game.away_team, game.home_team, game.status_code, game.status_text,
+                      (to_jsonb(game)->>'away_score')::integer,
+                      (to_jsonb(game)->>'home_score')::integer
                FROM schedule_syncs AS sync
                LEFT JOIN scheduled_games AS game USING (slate_date)
                WHERE sync.slate_date = %s
@@ -90,11 +92,40 @@ def get_schedule(day: date | None = None):
         "synced_at": rows[0][0] if rows else None,
         "games": [
             {"id": game_id, "tipoff": tipoff, "away": away, "home": home,
-             "status_code": status, "status_text": status_text}
-            for _, game_id, tipoff, away, home, status, status_text in rows
+             "status_code": status, "status_text": status_text, "away_score": away_score, "home_score": home_score}
+            for _, game_id, tipoff, away, home, status, status_text, away_score, home_score in rows
             if game_id is not None
         ],
     }
+
+
+@app.get("/api/games/{game_id}/box-score")
+def get_box_score(game_id: Annotated[str, Path(pattern=r"^[0-9]{10}$")]):
+    try:
+        with connect() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                """SELECT player.player_id, player.player_name, player.team, player.minutes,
+                          player.points, player.rebounds, player.assists
+                   FROM player_games AS player
+                   WHERE player.game_id = %s
+                     AND EXISTS (
+                         SELECT 1 FROM scheduled_games AS game
+                         WHERE game.game_id = player.game_id AND game.slate_date = player.game_date
+                           AND game.status_code = 3 AND player.team IN (game.away_team, game.home_team)
+                     )
+                   ORDER BY player.team, player.points DESC, player.player_name""",
+                (game_id,),
+            )
+            rows = cursor.fetchall()
+    except (pg8000.dbapi.Error, OSError):
+        raise HTTPException(503, "Box score data is unavailable") from None
+    return [
+        {"id": player_id, "name": name, "team": team, "minutes": minutes,
+         "points": pts, "rebounds": reb, "assists": ast,
+         "pra": pts + reb + ast if reb is not None and ast is not None else None}
+        for player_id, name, team, minutes, pts, reb, ast in rows
+    ]
 
 
 @app.get("/api/players")

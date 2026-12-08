@@ -54,3 +54,8 @@ ALTER TABLE game_player_status ADD COLUMN IF NOT EXISTS reported_status text;
 
 ALTER TABLE player_games ADD COLUMN IF NOT EXISTS rebounds integer CHECK (rebounds >= 0);
 ALTER TABLE player_games ADD COLUMN IF NOT EXISTS assists integer CHECK (assists >= 0);
+
+ALTER TABLE scheduled_games ADD COLUMN IF NOT EXISTS away_score integer CHECK (away_score >= 0);
+ALTER TABLE scheduled_games ADD COLUMN IF NOT EXISTS home_score integer CHECK (home_score >= 0);
+
+CREATE INDEX IF NOT EXISTS player_games_box_score_idx ON player_games (game_id, game_date);

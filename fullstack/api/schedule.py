@@ -51,7 +51,12 @@ def normalize_schedule(board, slate_date):
             status_text = "NBA Cup · Teams TBD"
         elif not away or not home or away == home:
             raise ValueError("NBA returned an invalid matchup")
-        rows.append((slate_date, game_id, tipoff, away, home, status, status_text))
+        scores = (None, None)
+        if status == 3:
+            scores = tuple(game[side].get("score") for side in ("awayTeam", "homeTeam"))
+            if any(type(score) is not int or score < 0 for score in scores) or scores[0] == scores[1]:
+                raise ValueError("NBA returned an invalid final score")
+        rows.append((slate_date, game_id, tipoff, away, home, status, status_text, *scores))
     if len({row[1] for row in rows}) != len(rows):
         raise ValueError("NBA returned duplicate games")
     return rows
@@ -71,8 +76,8 @@ def sync_schedule(slate_date):
         if rows:
             cursor.executemany(
                 """INSERT INTO scheduled_games
-                   (slate_date, game_id, tipoff_utc, away_team, home_team, status_code, status_text)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                   (slate_date, game_id, tipoff_utc, away_team, home_team, status_code, status_text, away_score, home_score)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                 rows,
             )
     return len(rows)
