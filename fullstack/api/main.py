@@ -43,6 +43,7 @@ def get_points_backtest():
 
 
 SCHEDULE_LOOKAHEAD_DAYS = 5
+SCHEDULE_LOOKBACK_DAYS = 2
 schedule_sync_lock = Lock()
 
 
@@ -77,7 +78,12 @@ def get_schedule(day: date | None = None):
     slate_date = current_day if day is None else day
     try:
         rows = read_schedule(slate_date)
-        if current_day <= slate_date <= current_day + timedelta(days=SCHEDULE_LOOKAHEAD_DAYS) and needs_schedule_sync(rows):
+        if (
+            current_day - timedelta(days=SCHEDULE_LOOKBACK_DAYS)
+            <= slate_date
+            <= current_day + timedelta(days=SCHEDULE_LOOKAHEAD_DAYS)
+            and needs_schedule_sync(rows)
+        ):
             with schedule_sync_lock:
                 rows = read_schedule(slate_date)
                 if needs_schedule_sync(rows):

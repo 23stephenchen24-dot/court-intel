@@ -1,32 +1,68 @@
 import argparse
-import time
+import json
+import re
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import requests
 from nba_api.stats.endpoints import ScoreboardV3
 from requests.exceptions import RequestException
 
 from db import connect
 
 CENTRAL_TIME = ZoneInfo("America/Chicago")
+GAMES_PAGE = "https://www.nba.com/games"
+PAGE_DATA = re.compile(r'<script\b[^>]*\bid="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL)
 
 
 def today():
     return datetime.now(CENTRAL_TIME).date()
 
 
+def parse_games_page(html, slate_date):
+    script = PAGE_DATA.search(html)
+    if script is None:
+        raise ValueError("NBA games page is missing its schedule data")
+    page = json.loads(script[1])["props"]["pageProps"]
+    day = slate_date.isoformat()
+    if page["hasError"] is not False or page["selectedDate"] != day:
+        raise ValueError("NBA games page did not load the requested date")
+
+    feed = page["gameCardFeed"]
+    expected = page["allGamesInCurrentYear"][str(slate_date.year)].get(day, 0)
+    games = []
+    for module in feed["modules"]:
+        for card in module["cards"]:
+            if card["cardType"] != "game":
+                continue
+            game = card["cardData"]
+            if game["leagueId"] != "00":
+                continue
+            games.append({
+                **game,
+                "gameTimeUTC": game["gameTimeUtc"],
+                "gameLabel": "Emirates NBA Cup" if game.get("gameSubtype") == "in-season-knockout" else "",
+            })
+    if feed["nextPageToken"] or len(games) != expected:
+        raise ValueError("NBA games page returned an incomplete schedule")
+    return {"gameDate": day, "leagueId": "00", "games": games}
+
+
 def fetch_schedule(slate_date):
-    for attempt in range(3):
-        try:
-            return ScoreboardV3(
-                game_date=slate_date.isoformat(),
-                timeout=20,
-            ).get_dict()["scoreboard"]
-        except RequestException:
-            if attempt == 2:
-                raise
-            time.sleep(2)
+    try:
+        response = requests.get(
+            GAMES_PAGE,
+            params={"date": slate_date.isoformat()},
+            headers={"User-Agent": "Court Intel NBA schedule"},
+            timeout=(3, 6),
+        )
+        response.raise_for_status()
+        board = parse_games_page(response.text, slate_date)
+        normalize_schedule(board, slate_date)
+        return board
+    except (RequestException, ValueError, KeyError, TypeError, AttributeError):
+        return ScoreboardV3(game_date=slate_date.isoformat(), timeout=5).get_dict()["scoreboard"]
 
 
 def normalize_schedule(board, slate_date):

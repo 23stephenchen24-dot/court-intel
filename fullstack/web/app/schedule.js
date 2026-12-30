@@ -11,6 +11,7 @@ const tipoffTime = new Intl.DateTimeFormat("en-US", {
 const chipDate = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC", weekday: "short", month: "short", day: "numeric",
 });
+const scheduleTimeout = 20000;
 const teamColors = {
   ATL: "#e03a3e", BOS: "#47a96e", BKN: "#ddd", CHA: "#28bec7", CHI: "#e84b61",
   CLE: "#dc6d8a", DAL: "#64adff", DEN: "#ffc84b", DET: "#f16677", GSW: "#ffca58",
@@ -54,7 +55,8 @@ function UpcomingGames({ anchor, onSelectDay }) {
       const date = shiftDate(anchor, offset).toISOString().slice(0, 10);
       try {
         const response = await fetch("/api/schedule?" + new URLSearchParams({ day: date }), {
-          signal: controller.signal, cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(scheduleTimeout)]),
+          cache: "no-store",
         });
         if (response.ok) return await response.json();
       } catch {
@@ -95,11 +97,15 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
   const [probabilities, setProbabilities] = useState(null);
   const [now, setNow] = useState(0);
   const [error, setError] = useState(false);
+  const [scheduleAttempt, setScheduleAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     const params = day ? "?" + new URLSearchParams({ day }) : "";
-    fetch("/api/schedule" + params, { signal: controller.signal, cache: "no-store" })
+    fetch("/api/schedule" + params, {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(scheduleTimeout)]),
+      cache: "no-store",
+    })
       .then(response => {
         if (!response.ok) throw new Error("Schedule unavailable");
         return response.json();
@@ -108,11 +114,11 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
         setSlate(data);
         setAnchor(data.today ?? data.date);
       })
-      .catch(reason => {
-        if (reason.name !== "AbortError") setError(true);
+      .catch(() => {
+        if (!controller.signal.aborted) setError(true);
       });
     return () => controller.abort();
-  }, [day]);
+  }, [day, scheduleAttempt]);
 
   useEffect(() => {
     const update = () => setNow(Date.now());
@@ -190,7 +196,13 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
       <a className="primary-cta" href="#lab" onClick={event => { event.preventDefault(); onOpenLab(); }}>Open Probability Lab</a>
     </div>
     <dl className="slate-kpis">{kpis.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    {error && <p role="alert">Could not load the schedule. Try again shortly.</p>}
+    {error && <div>
+      <p role="alert">Could not load the schedule.</p>
+      <button className="primary-cta" type="button" onClick={() => {
+        setError(false);
+        setScheduleAttempt(attempt => attempt + 1);
+      }}>Retry schedule</button>
+    </div>}
     {!slate && !error && <p role="status">Loading schedule…</p>}
     {slate && <>
       {slate.synced_at === null ? <p role="status">The schedule for this date has not been synced.</p>

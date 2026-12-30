@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 from datetime import date
@@ -7,7 +8,7 @@ import pandas as pd
 from backtest import evaluate, evaluate_calibration
 from ingest import normalize_games
 from main import get_schedule
-from schedule import normalize_schedule
+from schedule import normalize_schedule, parse_games_page
 
 
 class GameLogTests(unittest.TestCase):
@@ -32,6 +33,24 @@ class GameLogTests(unittest.TestCase):
 
 
 class ScheduleTests(unittest.TestCase):
+    def test_official_games_page_rejects_an_incomplete_slate(self):
+        day = date(2026, 12, 30)
+        page = {
+            "hasError": False,
+            "selectedDate": day.isoformat(),
+            "allGamesInCurrentYear": {"2026": {}},
+            "gameCardFeed": {"nextPageToken": None, "modules": []},
+        }
+
+        def html():
+            data = {"props": {"pageProps": page}}
+            return '<script id="__NEXT_DATA__" type="application/json">' + json.dumps(data) + "</script>"
+
+        self.assertEqual(normalize_schedule(parse_games_page(html(), day), day), [])
+        page["allGamesInCurrentYear"]["2026"][day.isoformat()] = 1
+        with self.assertRaisesRegex(ValueError, "incomplete schedule"):
+            parse_games_page(html(), day)
+
     def test_verified_empty_schedule(self):
         day = date(2026, 8, 15)
         board = {"gameDate": day.isoformat(), "leagueId": "00", "games": []}
