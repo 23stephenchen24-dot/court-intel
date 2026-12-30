@@ -1,5 +1,7 @@
 "use client";
 
+import { Skeleton } from "./ui";
+
 import { useEffect, useState } from "react";
 import { metrics } from "./metrics";
 
@@ -29,7 +31,7 @@ export default function PlayerHistory({ player, threshold, before, metric = "PTS
   return <section className="panel history-panel">
     <h2>{player.name} · {metric} game log</h2>
     {failed && <p role="alert">Player history is temporarily unavailable.</p>}
-    {!games && !failed && <p role="status">Loading game logs…</p>}
+    {!games && !failed && <Skeleton label="Loading game logs…" />}
     {games?.length === 0 && <p>No game logs available.</p>}
     {games?.length > 0 && <>
       {threshold == null && <label>Reference threshold
@@ -49,18 +51,18 @@ export default function PlayerHistory({ player, threshold, before, metric = "PTS
       </div>
       <p>Historical hit counts describe past games. Forecasts use the model’s weighted distribution.</p>
       <svg viewBox="0 0 600 190" role="img" aria-label={definition.label + " in the last ten games, oldest to newest"}>
-        <line x1="0" x2="600" y1="164" y2="164" stroke="#45566e" />
+        <line x1="0" x2="600" y1="164" y2="164" stroke="#545754" />
         {[...games].reverse().map((game, index) => {
           const x = 30 + index * 60;
           const height = 130 * game.value / ceiling;
           return <g key={game.id}>
-            <rect x={x - 17} y={164 - height} width="34" height={height} rx="3" fill={game.value > line ? "#8fc9b4" : "#aa8cf0"} />
+            <rect x={x - 17} y={164 - height} width="34" height={height} rx="3" fill={game.value > line ? "#ccff33" : "#686c66"} />
             <text x={x} y={157 - height} textAnchor="middle" fill="#eaf0fa">{game.value}</text>
-            <text x={x} y="182" textAnchor="middle" fill="#aec0d8">{game.date.slice(5)}</text>
+            <text x={x} y="182" textAnchor="middle" fill="#a1a1aa">{game.date.slice(5)}</text>
           </g>;
         })}
         <line x1="0" x2="600" y1={164 - 130 * line / ceiling} y2={164 - 130 * line / ceiling}
-          stroke="#f4c776" strokeDasharray="5 4" />
+          stroke="#f5f5f5" strokeDasharray="5 4" />
       </svg>
       <div className="table-wrap"><table>
         <thead><tr><th scope="col">Date</th><th scope="col">Matchup</th><th scope="col">{metric}</th><th scope="col">Minutes</th></tr></thead>

@@ -1,5 +1,7 @@
 "use client";
 
+import { Skeleton } from "./ui";
+
 import { useEffect, useState } from "react";
 
 const percent = value => (value * 100).toFixed(1) + "%";
@@ -7,21 +9,21 @@ const x = probability => 78 + probability * 438;
 const y = probability => 284 - probability * 246;
 const ticks = [0, 0.25, 0.5, 0.75, 1];
 const models = [
-  { key: "model", label: "Recency-weighted", color: "#65dfa4", marker: "circle" },
-  { key: "baseline", label: "Equal-weight baseline", color: "#92b6f3", marker: "square" },
+  { key: "model", label: "Recency-weighted", color: "#ccff33", marker: "circle" },
+  { key: "baseline", label: "Equal-weight baseline", color: "#dadbda", marker: "square" },
 ];
 
 function CalibrationChart({ report, series = models }) {
   return <svg className="calibration-chart" viewBox="0 0 550 330" role="img"
     aria-label="Calibration chart with average predicted probability on the horizontal axis and observed hit rate on the vertical axis">
     {ticks.map(value => <g key={value}>
-      <line x1={x(0)} x2={x(1)} y1={y(value)} y2={y(value)} stroke="#2b3a51" />
-      <text x={x(0) - 8} y={y(value) + 4} textAnchor="end" fill="#aec0d8">{value * 100}%</text>
-      <text x={x(value)} y={y(0) + 18} textAnchor="middle" fill="#aec0d8">{value * 100}%</text>
+      <line x1={x(0)} x2={x(1)} y1={y(value)} y2={y(value)} stroke="#292929" />
+      <text x={x(0) - 8} y={y(value) + 4} textAnchor="end" fill="#a1a1aa">{value * 100}%</text>
+      <text x={x(value)} y={y(0) + 18} textAnchor="middle" fill="#a1a1aa">{value * 100}%</text>
     </g>)}
-    <text x={x(0)} y="20" fill="#aec0d8">Observed hit rate</text>
-    <text x={x(0.5)} y="323" fill="#aec0d8" textAnchor="middle">Mean predicted probability</text>
-    <line x1={x(0)} y1={y(0)} x2={x(1)} y2={y(1)} stroke="#aec0d8" strokeDasharray="5 4" />
+    <text x={x(0)} y="20" fill="#a1a1aa">Observed hit rate</text>
+    <text x={x(0.5)} y="323" fill="#a1a1aa" textAnchor="middle">Mean predicted probability</text>
+    <line x1={x(0)} y1={y(0)} x2={x(1)} y2={y(1)} stroke="#a1a1aa" strokeDasharray="5 4" />
     {series.flatMap(({ key, label, color, marker }) => report[key].bins.map(bin => {
       const cx = x(bin.mean_probability);
       const cy = y(bin.observed_rate);
@@ -34,8 +36,8 @@ function CalibrationChart({ report, series = models }) {
 }
 
 const calibrationSeries = [
-  { key: "unadjusted", label: "Before calibration", color: "#65dfa4", marker: "circle" },
-  { key: "adjusted", label: "After calibration", color: "#92b6f3", marker: "square" },
+  { key: "unadjusted", label: "Before calibration", color: "#ccff33", marker: "circle" },
+  { key: "adjusted", label: "After calibration", color: "#dadbda", marker: "square" },
 ];
 
 function CalibrationExperiment({ comparison }) {
@@ -77,7 +79,7 @@ export default function Accuracy() {
 
   return <section className="panel" id="accuracy">
     <h2>Points backtest</h2>
-    {status === "loading" && <p role="status">Loading backtest report…</p>}
+    {status === "loading" && <Skeleton label="Loading backtest report…" />}
     {status === "empty" && <p role="status">No completed points backtest.</p>}
     {status === "error" && <p role="alert">The backtest report is temporarily unavailable.</p>}
     {status === "ready" && report && <>

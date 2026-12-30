@@ -1,5 +1,7 @@
 "use client";
 
+import { Skeleton, Icon } from "./ui";
+
 import { useEffect, useState } from "react";
 import Schedule from "./schedule";
 import Accuracy from "./accuracy";
@@ -14,15 +16,6 @@ const sections = [
   ["daily", "Daily Forecasts"], ["lab", "Probability Lab"], ["schedule", "Matchups"],
   ["history", "Player History"], ["accuracy", "Model Accuracy"], ["watchlist", "Watchlist"],
 ];
-const navIcons = {
-  daily: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
-  lab: "M5 4v16h14 M8 15l4-5 4 2 4-6",
-  schedule: "M3 6h18v14H3z M3 10h18 M8 3v4 M16 3v4",
-  history: "M4 5h16v15H4z M8 9h8 M8 13h8 M8 17h4",
-  accuracy: "M4 19h16 M7 15v-4 M12 15V5 M17 15V8",
-  watchlist: "M6 4h12v16l-6-4-6 4z",
-};
-
 const watchKey = "court-intel-watchlist";
 
 function activeSection() {
@@ -39,16 +32,16 @@ function Distribution({ bins, line, label }) {
   const ticks = Array.from({ length: 5 }, (_, index) => Math.round(index * ceiling / 4));
 
   return <svg viewBox="0 0 640 200" role="img" aria-label={label + " distribution with highlighted bars above the target"}>
-    <line x1="28" y1="168" x2="608" y2="168" stroke="#45566e" />
+    <line x1="28" y1="168" x2="608" y2="168" stroke="#545754" />
     {bins.map(bin => {
       const height = 125 * bin.probability / peak;
       return <rect key={bin.points} x={x(bin.points) - width / 2} y={168 - height}
-        width={width} height={height} rx="2" fill={bin.points > line ? "#8fc9b4" : "#aa8cf0"}>
+        width={width} height={height} rx="2" fill={bin.points > line ? "#ccff33" : "#686c66"}>
         <title>{bin.points} · {percent.format(bin.probability)}</title>
       </rect>;
     })}
-    <line x1={x(line)} x2={x(line)} y1="24" y2="168" stroke="#f4c776" strokeDasharray="5 4" />
-    <text x={x(line)} y="16" textAnchor="middle" fill="#f4c776">Target {line}</text>
+    <line x1={x(line)} x2={x(line)} y1="24" y2="168" stroke="#f5f5f5" strokeDasharray="5 4" />
+    <text x={x(line)} y="16" textAnchor="middle" fill="#f5f5f5">Target {line}</text>
     {ticks.map(value => <text key={value} x={x(value)} y="189" textAnchor="middle" fill="#b0bfd4">{value}</text>)}
   </svg>;
 }
@@ -58,6 +51,7 @@ function searchable(value) {
 }
 
 export default function ProbabilityLab() {
+  const [menu, setMenu] = useState(false);
   const [section, setSection] = useState("daily");
   const [saved, setSaved] = useState([]);
   const [storageError, setStorageError] = useState(false);
@@ -110,11 +104,11 @@ export default function ProbabilityLab() {
     }
   }
 
-  function openGamePlayer(game, id, lines) {
+  function openGamePlayer(game, id, lines, stat = Object.keys(lines)[0]) {
     setSelectedGame(game);
     setGamePlayerId(id);
     setMarketLines(lines);
-    setMetric(Object.keys(lines)[0]);
+    setMetric(stat);
     navigate("lab");
   }
 
@@ -141,18 +135,33 @@ export default function ProbabilityLab() {
   const visiblePlayers = query.trim() ? matches.slice(0, 12) : [];
 
   return <div className="shell">
-    <header><strong>COURT<span>INTEL</span></strong><small>NBA PLAYER ANALYTICS</small></header>
-    <div className="layout">
-      <nav aria-label="Site navigation">
+    <header className="top">
+      <a href="#daily" className="brand" onClick={() => setMenu(false)}>
+        <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.3">
+          <circle cx="20" cy="20" r="18" />
+          <path d="M20 2v36M2 20h36M8 6q14 14 0 28M32 6q-14 14 0 28" />
+        </svg>
+        COURT INTEL
+      </a>
+      <nav aria-label="Site navigation" className={menu ? "expanded" : ""}>
         {sections.map(([id, label]) => <a key={id} href={"#" + id}
-          aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={navIcons[id]} /></svg>
-          <span>{label}</span>
-        </a>)}
+          aria-current={section === id ? "page" : undefined}
+          onClick={() => { setMenu(false); setSection(id); }}>{label}</a>)}
       </nav>
+      <button className="plain search" aria-label="Search players" onClick={() => {
+        setMenu(false);
+        setSelectedGame(null);
+        setQuery("");
+        navigate("lab");
+        requestAnimationFrame(() => document.getElementById("player-search")?.focus());
+      }}><Icon name="search" /></button>
+      <button className="plain menu" aria-label="Navigation menu" aria-expanded={menu}
+        onClick={() => setMenu(!menu)}><Icon name={menu ? "close" : "menu"} /></button>
+    </header>
+    <div className="layout">
       <main>
         {["daily", "schedule"].includes(section)
-          ? <Schedule key={section} players={players} onSelectPlayer={openGamePlayer}
+          ? <Schedule key={section} players={players} saved={saved} toggleSaved={toggleSaved} playerError={error} onSelectPlayer={openGamePlayer}
               heading={section === "daily" ? "Daily Forecasts" : "Matchups"}
               onOpenLab={() => { setSelectedGame(null); navigate("lab"); }} />
           : <h1 id={section === "accuracy" ? undefined : section}>{sections.find(([id]) => id === section)[1]}</h1>}
@@ -161,7 +170,7 @@ export default function ProbabilityLab() {
           <button type="button" onClick={() => navigate("schedule")}>Back to matchups</button>
         </p>}
         {(showsPicker || section === "watchlist") && error && <p role="alert" className="notice">{error}</p>}
-        {showsPicker && !players && !error && <p role="status">Loading players…</p>}
+        {showsPicker && !players && !error && <Skeleton label="Loading players…" />}
         {showsPicker && players?.length === 0 && <p role="status">No player data is available.</p>}
         {showsPicker && players?.length > 0 && <section className="panel player-picker">
           <label htmlFor="player-search">Search by player or team</label>
@@ -178,7 +187,7 @@ export default function ProbabilityLab() {
           {section === "lab" && selected && <button type="button" aria-pressed={saved.includes(selected.id)}
             onClick={() => toggleSaved(selected.id)}>{saved.includes(selected.id) ? "Remove from watchlist" : "Add to watchlist"}</button>}
         </section>}
-        {storageError && ["lab", "watchlist"].includes(section) && <p role="status">Browser storage is unavailable. Your watchlist will last until you close this page.</p>}
+        {storageError && <p role="status">Browser storage is unavailable. Your watchlist will last until you close this page.</p>}
         {["lab", "history"].includes(section) && <div className="metric-switcher" role="group" aria-label="Player statistic">
           {Object.entries(metrics).map(([code, definition]) => <button type="button" key={code}
             aria-pressed={metric === code} title={definition.label} onClick={() => setMetric(code)}>{code}</button>)}
@@ -187,7 +196,8 @@ export default function ProbabilityLab() {
           player={selected} selectedGame={selectedGame} metric={metric} marketLine={matchup ? marketLines?.[metric] : undefined} />}
         {section === "history" && selected && <PlayerHistory key={selected.id + ":" + metric} player={selected} metric={metric} />}
         {section === "accuracy" && <Accuracy />}
-        {section === "watchlist" && <section className="panel">
+        {section === "watchlist" && !players && !error && <Skeleton label="Loading watchlist" />}
+        {section === "watchlist" && players && <section className="panel">
           {watchlist.length === 0 ? <p>Your watchlist is empty. Add a player from the Probability Lab.</p>
             : <ul className="schedule-list">{watchlist.map(player => <li key={player.id}>
               <strong>{player.name} · {player.team}</strong>
@@ -340,7 +350,7 @@ function PlayerReplay({ player, selectedGame, metric, marketLine }) {
             decay={projection.recency_decay} line={line}
             marketLine={publishedThreshold === line ? marketLine : undefined} />
         </section>}
-        {!replay && !error && <p role="status">Loading NBA game logs…</p>}
+        {!replay && !error && <Skeleton label="Loading NBA game logs…" />}
         {replay && <>
           <section className="panel forecast-card">
             <p className="eyebrow">{replay.mode === "pregame" ? "Pregame · If the player appears" : "Historical replay"} · {metric}</p>

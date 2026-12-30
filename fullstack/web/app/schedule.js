@@ -1,8 +1,11 @@
 "use client";
 
+import { Skeleton } from "./ui";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { marketChances, marketSlate } from "./market-slate";
+import Forecasts from "./forecasts";
 import MarketChances from "./market-chances";
 
 const tipoffTime = new Intl.DateTimeFormat("en-US", {
@@ -71,7 +74,7 @@ function UpcomingGames({ anchor, onSelectDay }) {
 
   return <section className="panel" aria-label="Upcoming five days">
     <h2>Next 5 days</h2>
-    {!days ? <p role="status">Loading upcoming games…</p> :
+    {!days ? <Skeleton label="Loading upcoming games…" /> :
       <div className="upcoming-grid">{days.map(day => <section key={day.date}>
         <h3><button type="button" onClick={() => onSelectDay(day.date)}>
           {chipDate.format(new Date(day.date + "T12:00:00Z"))}
@@ -85,7 +88,7 @@ function UpcomingGames({ anchor, onSelectDay }) {
   </section>;
 }
 
-export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }) {
+export default function Schedule({ players, onSelectPlayer, heading, onOpenLab, saved, toggleSaved, playerError }) {
   const [day, setDay] = useState("");
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("day");
@@ -184,9 +187,18 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
     ["Published lines", players && slate?.synced_at ? listed.reduce((total, row) => total + Object.keys(row.lines).length, 0) : "—"],
   ];
 
+  const daily = heading === "Daily Forecasts";
+  const Controls = daily ? "details" : "div";
   return <section id="schedule">
+    {daily && <Forecasts key={day} {...{ slate, players, saved, toggleSaved, playerError, onOpenLab,
+      onSelectPlayer, error, dates, selectDay, day, now }} onRetry={() => {
+        setError(false);
+        setScheduleAttempt(attempt => attempt + 1);
+      }} />}
+    <Controls className={daily ? "daily-games" : undefined}>
+    {daily && <summary>Game schedule &amp; published lines</summary>}
     <div className="slate-toolbar">
-      <h1>{heading}</h1>
+      {daily ? <h2>Games</h2> : <h1>{heading}</h1>}
       <div className="date-pills" role="group" aria-label="Game dates (Central Time)">
         {dates.map(({ value, label, full }) => <button key={value} type="button"
           aria-label={label === "Today" ? "Today, " + full : full}
@@ -203,7 +215,7 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
         setScheduleAttempt(attempt => attempt + 1);
       }}>Retry schedule</button>
     </div>}
-    {!slate && !error && <p role="status">Loading schedule…</p>}
+    {!slate && !error && <Skeleton label="Loading schedule…" />}
     {slate && <>
       {slate.synced_at === null ? <p role="status">The schedule for this date has not been synced.</p>
         : groups.length === 0 ? <p role="status">The NBA lists no games for this date.</p>
@@ -251,6 +263,7 @@ export default function Schedule({ players, onSelectPlayer, heading, onOpenLab }
         {slate.date === marketSlate.date && <> · <a href={marketSlate.url}>{marketSlate.source} snapshot</a> · UP/DOWN are model estimates if the player appears · Sparklines show recent points</>}
       </p>
     </>}
+    </Controls>
     {heading === "Matchups" && anchor && <UpcomingGames key={anchor} anchor={anchor} onSelectDay={selectDay} />}
   </section>;
 }
