@@ -51,7 +51,6 @@ function searchable(value) {
 }
 
 export default function ProbabilityLab() {
-  const [menu, setMenu] = useState(false);
   const [section, setSection] = useState("daily");
   const [saved, setSaved] = useState([]);
   const [storageError, setStorageError] = useState(false);
@@ -136,27 +135,26 @@ export default function ProbabilityLab() {
 
   return <div className="shell">
     <header className="top">
-      <a href="#daily" className="brand" onClick={() => setMenu(false)}>
+      <a href="#daily" className="brand">
         <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.3">
           <circle cx="20" cy="20" r="18" />
           <path d="M20 2v36M2 20h36M8 6q14 14 0 28M32 6q-14 14 0 28" />
         </svg>
-        COURT INTEL
+        <span>COURT INTEL</span>
       </a>
-      <nav aria-label="Site navigation" className={menu ? "expanded" : ""}>
+      <nav aria-label="Site navigation">
         {sections.map(([id, label]) => <a key={id} href={"#" + id}
           aria-current={section === id ? "page" : undefined}
-          onClick={() => { setMenu(false); setSection(id); }}>{label}</a>)}
+          onClick={() => setSection(id)}>
+          <Icon name={id} /><span>{label}</span>
+        </a>)}
       </nav>
       <button className="plain search" aria-label="Search players" onClick={() => {
-        setMenu(false);
         setSelectedGame(null);
         setQuery("");
         navigate("lab");
         requestAnimationFrame(() => document.getElementById("player-search")?.focus());
-      }}><Icon name="search" /></button>
-      <button className="plain menu" aria-label="Navigation menu" aria-expanded={menu}
-        onClick={() => setMenu(!menu)}><Icon name={menu ? "close" : "menu"} /></button>
+      }}><Icon name="search" /><span>Search</span></button>
     </header>
     <div className="layout">
       <main>
